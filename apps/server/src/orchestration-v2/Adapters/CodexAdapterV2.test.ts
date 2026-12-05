@@ -5983,6 +5983,149 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     ),
   );
 
+  it.effect.each([
+    { name: "a compaction after every request", requestsAfter: [1, 1, 1, 1, 1], stopped: true },
+    { name: "a single compaction", requestsAfter: [4], stopped: false },
+    {
+      name: "compactions with progress between them",
+      requestsAfter: [1, 1, 1, 3, 1, 1, 1, 1],
+      stopped: false,
+    },
+  ])("Codex turn with $name stopped=$stopped", ({ requestsAfter, stopped }) =>
+    Effect.gen(function* () {
+      const scenario = "codex-compaction-loop";
+      const nativeThreadId = `native-${scenario}-thread`;
+      const nativeTurnId = `native-${scenario}-turn`;
+      const tokens = (inputTokens: number, totalTokens: number) => ({
+        totalTokens,
+        inputTokens,
+        cachedInputTokens: 0,
+        outputTokens: 0,
+        reasoningOutputTokens: 0,
+      });
+      let total = 0;
+      // `added` is how much the thread total grows; Codex repeats and re-estimates usage without growth.
+      const usage = (label: string, inputTokens: number, added = inputTokens) => {
+        total += added;
+        return {
+          type: "emit_inbound" as const,
+          label,
+          frame: {
+            method: "thread/tokenUsage/updated",
+            params: {
+              threadId: nativeThreadId,
+              turnId: nativeTurnId,
+              tokenUsage: {
+                total: tokens(total, total),
+                last: tokens(inputTokens, inputTokens || 6_000),
+                modelContextWindow: 258_400,
+              },
+            },
+          },
+        };
+      };
+      const compaction = (index: number, method: "item/started" | "item/completed") => ({
+        type: "emit_inbound" as const,
+        label: `${method}-${index}`,
+        frame: {
+          method,
+          params: {
+            threadId: nativeThreadId,
+            turnId: nativeTurnId,
+            item: { type: "contextCompaction", id: `compact-${index}` },
+          },
+        },
+      });
+      // Usage as real Codex 0.166 reports it around a local compaction.
+      const cycles = requestsAfter.flatMap((requests, index) => [
+        compaction(index, "item/started"),
+        ...(stopped && index === requestsAfter.length - 1
+          ? []
+          : [
+              usage(`repeat-${index}`, 66_000, 0),
+              usage(`summarize-${index}`, 66_200),
+              usage(`estimate-${index}`, 0),
+              compaction(index, "item/completed"),
+              ...Array.from({ length: requests }, (_, request) =>
+                usage(`request-${index}-${request}`, 66_000),
+              ),
+            ]),
+      ]);
+      const transcript = makeCodexReplayTranscript({
+        scenario,
+        entries: [
+          ...codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt: "Review." }),
+          ...cycles,
+          ...(stopped
+            ? [
+                {
+                  type: "expect_outbound" as const,
+                  label: "turn/interrupt",
+                  frame: {
+                    id: 4,
+                    method: "turn/interrupt",
+                    params: { threadId: nativeThreadId, turnId: nativeTurnId },
+                  },
+                },
+                {
+                  type: "emit_inbound" as const,
+                  label: "turn/interrupt",
+                  frame: { id: 4, result: {} },
+                },
+              ]
+            : []),
+          {
+            type: "emit_inbound",
+            label: "turn/completed",
+            frame: {
+              method: "turn/completed",
+              params: {
+                threadId: nativeThreadId,
+                turn: makeCodexReplayTurn({
+                  id: nativeTurnId,
+                  status: stopped ? "interrupted" : "completed",
+                }),
+              },
+            },
+          },
+        ],
+      });
+      const harness = yield* makeCodexReplayHarness(transcript);
+      yield* harness.runtime.startTurn(
+        makeCodexTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          text: "Review.",
+          attemptId: RunAttemptId.make(`attempt-${scenario}`),
+        }),
+      );
+      yield* harness.firstTerminal;
+      const terminal = harness.terminalEvents()[0];
+      if (!stopped) {
+        assert.equal(terminal?.status, "completed");
+        return;
+      }
+      assert.equal(terminal?.status, "failed");
+      if (terminal?.status !== "failed") return;
+      assert.equal(terminal.failure.code, "contextCompactionLoop");
+      assert.equal(terminal.failure.retryable, false);
+      assert.match(
+        terminal.failure.message,
+        /^Codex compacted 5 times in a row without making room/,
+      );
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
   it.effect.each(["completed", "interrupted"] as const)(
     "retains Codex reasoning parts when the turn is %s",
     (terminalStatus) =>

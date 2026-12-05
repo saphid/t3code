@@ -183,6 +183,10 @@ import { buildWorkspaceInstructions } from "@t3tools/provider-core/server/runtim
 
 const CODEX_PROVIDER = ProviderDriverKind.make("codex");
 const CODEX_CAPACITY_MAX_RETRIES = 5;
+// Compactions in a row, each followed by at most one model request, before the turn is failed.
+// Codex compacts again whenever a request ends over its auto-compact limit, so a request that
+// needs more than the limit by itself loops forever, about one compaction per tool call.
+const CODEX_COMPACTION_LOOP_LIMIT = 5;
 // How long Stop waits for Codex to end the turn before the user is offered Force stop.
 const CODEX_STOP_CONFIRM_TIMEOUT_MS = 10_000;
 export const CODEX_DRIVER_KIND = CODEX_PROVIDER;
@@ -1489,6 +1493,7 @@ interface ActiveCodexTurnContext {
   /** Auto-review rationale by the command it denied; the declined item arrives after it. */
   autoReviewDenials?: Map<string, string>;
   recoveredProviderRetries?: number;
+  compactionStreak?: { readonly count: number; requests: number; totalTokens: number };
   retriedFinalAnswers?: Map<string, "awaiting-replacement" | "superseded">;
   latestProviderFailure?: {
     readonly nativeMessage: string;
@@ -5667,6 +5672,15 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             if (context === undefined) {
               return;
             }
+            const streak = context.compactionStreak;
+            if (streak !== undefined) {
+              // Codex also reports usage while compacting and repeats or re-estimates it after;
+              // only a rise in the thread total outside compaction is a new model request.
+              const total = payload.tokenUsage.total.totalTokens;
+              if (context.runningCompactionItemIds.size === 0 && total > streak.totalTokens)
+                streak.requests += 1;
+              streak.totalTokens = Math.max(streak.totalTokens, total);
+            }
             const now = yield* DateTime.now;
             yield* emitProviderEvent({
               type: "provider_turn.updated",
@@ -6092,6 +6106,17 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 "running",
                 DateTime.makeUnsafe(payload.startedAtMs),
               );
+              const previous = context.compactionStreak;
+              const count =
+                previous !== undefined && previous.requests <= 1 ? previous.count + 1 : 1;
+              context.compactionStreak = {
+                count,
+                requests: 0,
+                totalTokens: previous?.totalTokens ?? 0,
+              };
+              if (count >= CODEX_COMPACTION_LOOP_LIMIT) {
+                yield* failCompactionLoop(context).pipe(Effect.forkIn(scope));
+              }
               return;
             }
 
@@ -7566,6 +7591,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             readonly state: ActiveCodexProviderRetry;
             readonly failure: NonNullable<ActiveCodexTurnContext["latestProviderFailure"]>;
           };
+          readonly compactionLoopFailure?: NonNullable<
+            ActiveCodexTurnContext["latestProviderFailure"]
+          >;
         }) =>
           // Capacity continuation already holds the permit across finalization and restart.
           (input.continueRun ? Function.identity : turnTerminalizationPermit.withPermits(1))(
@@ -7573,6 +7601,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const current = (yield* Ref.get(activeTurns)).get(input.nativeTurnId);
               if (current !== input.context) {
                 return false;
+              }
+              if (input.compactionLoopFailure !== undefined) {
+                if ((yield* Ref.get(interruptingNativeTurns)).has(input.nativeTurnId)) return false;
+                input.context.latestProviderFailure = input.compactionLoopFailure;
               }
               if (input.stalledRetry !== undefined) {
                 // Checked under the permit so item/started cannot clear the retry mid-finalize.
@@ -7963,21 +7995,58 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               },
             });
             if (!finalized) return;
-            const nativeThreadId = yield* getNativeThreadId(context.providerThread);
-            yield* client
-              .request("turn/interrupt", { threadId: nativeThreadId, turnId: context.nativeTurnId })
-              .pipe(
-                Effect.timeout("10 seconds"),
-                Effect.catch((cause) =>
-                  Effect.logWarning("orchestration-v2.codex-stalled-retry-interrupt-failed", {
-                    nativeThreadId,
-                    nativeTurnId: context.nativeTurnId,
-                    cause,
-                  }),
-                ),
-              );
+            yield* interruptFailedTurn(
+              context,
+              "orchestration-v2.codex-stalled-retry-interrupt-failed",
+            );
           },
         );
+
+        const failCompactionLoop = Effect.fn("CodexAdapterV2.failCompactionLoop")(function* (
+          context: ActiveCodexTurnContext,
+        ) {
+          const message = `Codex compacted ${CODEX_COMPACTION_LOOP_LIMIT} times in a row without making room: each request after compacting was still over its auto-compact limit, so the turn was stopped.`;
+          const finalized = yield* finalizeCodexTurn({
+            context,
+            nativeTurnId: context.nativeTurnId,
+            status: "failed",
+            completedAt: yield* DateTime.now,
+            compactionLoopFailure: {
+              nativeMessage: message,
+              nativeCode: "contextCompactionLoop",
+              failure: makeProviderFailure({
+                message,
+                code: "contextCompactionLoop",
+                class: "provider_error",
+                retryable: false,
+              }),
+            },
+          });
+          if (!finalized) return;
+          yield* interruptFailedTurn(
+            context,
+            "orchestration-v2.codex-compaction-loop-interrupt-failed",
+          );
+        });
+
+        const interruptFailedTurn = Effect.fn("CodexAdapterV2.interruptFailedTurn")(function* (
+          context: ActiveCodexTurnContext,
+          warning: string,
+        ) {
+          const nativeThreadId = yield* getNativeThreadId(context.providerThread);
+          yield* client
+            .request("turn/interrupt", { threadId: nativeThreadId, turnId: context.nativeTurnId })
+            .pipe(
+              Effect.timeout("10 seconds"),
+              Effect.catch((cause) =>
+                Effect.logWarning(warning, {
+                  nativeThreadId,
+                  nativeTurnId: context.nativeTurnId,
+                  cause,
+                }),
+              ),
+            );
+        });
 
         // Codex can end an overloaded turn without retry advice. Continue its
         // persisted history with empty input instead of resending the user message.
