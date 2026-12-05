@@ -1493,7 +1493,8 @@ interface ActiveCodexTurnContext {
   /** Auto-review rationale by the command it denied; the declined item arrives after it. */
   autoReviewDenials?: Map<string, string>;
   recoveredProviderRetries?: number;
-  compactionStreak?: { readonly count: number; requests: number; totalTokens: number };
+  compactionStreak?: { readonly count: number; requests: number };
+  usageTotalTokens?: number;
   retriedFinalAnswers?: Map<string, "awaiting-replacement" | "superseded">;
   latestProviderFailure?: {
     readonly nativeMessage: string;
@@ -5672,15 +5673,16 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             if (context === undefined) {
               return;
             }
-            const streak = context.compactionStreak;
-            if (streak !== undefined) {
-              // Codex also reports usage while compacting and repeats or re-estimates it after;
-              // only a rise in the thread total outside compaction is a new model request.
-              const total = payload.tokenUsage.total.totalTokens;
-              if (context.runningCompactionItemIds.size === 0 && total > streak.totalTokens)
-                streak.requests += 1;
-              streak.totalTokens = Math.max(streak.totalTokens, total);
-            }
+            // Codex also reports usage while compacting and repeats or re-estimates it after;
+            // only a rise in the thread total outside compaction is a new model request.
+            const total = payload.tokenUsage.total.totalTokens;
+            if (
+              context.compactionStreak !== undefined &&
+              context.runningCompactionItemIds.size === 0 &&
+              total > (context.usageTotalTokens ?? 0)
+            )
+              context.compactionStreak.requests += 1;
+            context.usageTotalTokens = Math.max(context.usageTotalTokens ?? 0, total);
             const now = yield* DateTime.now;
             yield* emitProviderEvent({
               type: "provider_turn.updated",
@@ -6109,11 +6111,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const previous = context.compactionStreak;
               const count =
                 previous !== undefined && previous.requests <= 1 ? previous.count + 1 : 1;
-              context.compactionStreak = {
-                count,
-                requests: 0,
-                totalTokens: previous?.totalTokens ?? 0,
-              };
+              context.compactionStreak = { count, requests: 0 };
               if (count >= CODEX_COMPACTION_LOOP_LIMIT) {
                 yield* failCompactionLoop(context).pipe(Effect.forkIn(scope));
               }
@@ -8005,7 +8003,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         const failCompactionLoop = Effect.fn("CodexAdapterV2.failCompactionLoop")(function* (
           context: ActiveCodexTurnContext,
         ) {
-          const message = `Codex compacted ${CODEX_COMPACTION_LOOP_LIMIT} times in a row without making room: each request after compacting was still over its auto-compact limit, so the turn was stopped.`;
+          const message = `Codex compacted ${CODEX_COMPACTION_LOOP_LIMIT} times in a row without making room: it had to compact again after every request, so the turn was stopped.`;
           const finalized = yield* finalizeCodexTurn({
             context,
             nativeTurnId: context.nativeTurnId,
@@ -8023,6 +8021,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             },
           });
           if (!finalized) return;
+          yield* Effect.logWarning("orchestration-v2.codex-compaction-loop-stopped", {
+            nativeTurnId: context.nativeTurnId,
+            subagent: context.subagent !== null,
+          });
           yield* interruptFailedTurn(
             context,
             "orchestration-v2.codex-compaction-loop-interrupt-failed",

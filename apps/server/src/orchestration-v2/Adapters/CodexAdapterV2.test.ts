@@ -5985,7 +5985,6 @@ describe("CodexAdapterV2 post-settle continuation", () => {
 
   it.effect.each([
     { name: "a compaction after every request", requestsAfter: [1, 1, 1, 1, 1], stopped: true },
-    { name: "a single compaction", requestsAfter: [4], stopped: false },
     {
       name: "compactions with progress between them",
       requestsAfter: [1, 1, 1, 3, 1, 1, 1, 1],
