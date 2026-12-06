@@ -100,9 +100,10 @@ export function DeviceLogSetting() {
       </SettingsSection>
       <Text className="px-2 text-sm leading-normal text-foreground-muted">
         <T>
-          Writes startup messages and errors to a local file from launch until you turn this off.
-          Sharing also includes recent startup crashes. The app never uploads it; check it before
-          sharing, as it can include server addresses and thread names.
+          Writes startup, connection, and error details to a local file excluded from cloud backups,
+          from launch until you turn this off. Sharing also includes recent startup crashes and
+          native process logs. The app never uploads it; check it before sharing, as it can include
+          server addresses and thread names.
         </T>
       </Text>
     </View>

@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { afterEach, beforeEach, describe, expect, vi } from "vite-plus/test";
 
 import {
   formatDeviceLogExportFilename,
@@ -10,6 +12,8 @@ const state = vi.hoisted(() => ({
   files: new Map<string, string>(),
   failWrites: false,
   failMoveOnce: false,
+  excludedUris: [] as string[],
+  nativeLogs: "",
   updatesEnabled: false,
   updateLogEntries: [] as Array<{
     timestamp: number;
@@ -18,6 +22,16 @@ const state = vi.hoisted(() => ({
     level: string;
   }>,
   sharedUris: [] as string[],
+}));
+
+vi.mock("expo", () => ({
+  requireOptionalNativeModule: () => ({
+    excludeFromBackup: async (uri: string) => {
+      state.excludedUris.push(uri);
+      return true;
+    },
+    readProcessLogs: async () => state.nativeLogs,
+  }),
 }));
 
 vi.mock("expo-file-system", () => {
@@ -111,6 +125,8 @@ beforeEach(() => {
   state.files.clear();
   state.failWrites = false;
   state.failMoveOnce = false;
+  state.excludedUris = [];
+  state.nativeLogs = "";
   state.updatesEnabled = false;
   state.updateLogEntries = [];
   state.sharedUris = [];
@@ -176,8 +192,8 @@ describe("deviceLogFormat", () => {
   });
 });
 
-describe("deviceLog sink", () => {
-  it("stays idle without marker, starts on marker, and stops cleanly", async () => {
+describe("deviceLog sink & Effect bridge", () => {
+  it("stays idle without marker, starts on marker with backup exclusion, and stops cleanly", async () => {
     const before = LEVELS.map((level) => console[level]);
     const idle = await import("./deviceLog");
     expect(idle.deviceLogEnabled()).toBe(false);
@@ -187,6 +203,7 @@ describe("deviceLog sink", () => {
     state.files.set(MARKER, "");
     const active = await import("./deviceLog");
     console.warn("[relay] retry", 3);
+    expect(state.excludedUris).toContain("documents/device-log");
     expect(state.files.get(CURRENT)).toContain("WARN  [relay] retry 3\n");
     expect(warnSpy).toHaveBeenCalledWith("[relay] retry", 3);
 
@@ -196,7 +213,7 @@ describe("deviceLog sink", () => {
     expect(state.files.get(CURRENT)).not.toContain("after");
   });
 
-  it("recovers from rotation and write failures, and exports redacted startup crashes", async () => {
+  it("recovers from rotation and write failures, and exports redacted crashes + native logs", async () => {
     state.files.set(MARKER, "");
     state.failMoveOnce = true;
     state.updatesEnabled = true;
@@ -205,10 +222,11 @@ describe("deviceLog sink", () => {
         timestamp: Date.parse("2026-12-05T08:00:00.000Z"),
         code: "JSRuntimeError",
         level: "fatal",
-        message:
-          "ErrorRecovery fatal exception: \nDescription: Unhandled JS Exception: Boom Authorization: Bearer secret123",
+        message: "ErrorRecovery fatal exception: \nDescription: Unhandled JS Exception: Boom",
       },
     ];
+    state.nativeLogs =
+      "2026-12-05T08:00:01.000Z ERROR [native:com.t3tools] Authorization: Bearer secret123";
 
     const mod = await import("./deviceLog");
     for (let index = 0; index < 600; index++) console.warn("x".repeat(1_990));
@@ -221,10 +239,47 @@ describe("deviceLog sink", () => {
     const exported = await mod.buildDeviceLogExportText();
     expect(exported).toContain("--- App log ---");
     expect(exported).toContain("--- Startup crashes (last 7 days) ---");
+    expect(exported).toContain("--- Native process log (current launch) ---");
     expect(exported).toContain("Authorization: Bearer [redacted]");
     expect(await mod.shareDeviceLog("Share app log")).toBe("shared");
     expect(state.sharedUris[0]).toMatch(
       /^cache\/device-log-exports\/t3-code-log-\d{8}-\d{6}\.txt$/,
     );
   });
+
+  it.live(
+    "captures Effect logs once with true levels and records connection spans + RPC failures",
+    () =>
+      Effect.gen(function* () {
+        state.files.set(MARKER, "");
+        const { flushDeviceLog } = yield* Effect.promise(() => import("./deviceLog"));
+        const { layerDeviceLogEffect } = yield* Effect.promise(() => import("./deviceLogEffect"));
+        const logSpy = vi.fn<(...args: unknown[]) => void>();
+        console.log = logSpy;
+
+        yield* Effect.gen(function* () {
+          yield* Effect.logDebug("relay debug");
+          yield* Effect.logWarning("socket stalled");
+          yield* Effect.annotateCurrentSpan({ route: "direct" }).pipe(
+            Effect.withSpan("ConnectionDriver.preflight"),
+          );
+          yield* Effect.void.pipe(Effect.withSpan("EnvironmentSupervisor.setState"));
+          yield* Effect.fail({ _tag: "TransportError", message: "offline" }).pipe(
+            Effect.withSpan("EnvironmentRpc.runStream"),
+            Effect.ignore,
+          );
+        }).pipe(Effect.provide(layerDeviceLogEffect));
+
+        flushDeviceLog();
+        const log = state.files.get(CURRENT) ?? "";
+        expect(log).toContain("DEBUG [effect#");
+        expect(log).toContain("WARN  [effect#");
+        expect(log).toContain("INFO  [span] ConnectionDriver.preflight ok ");
+        expect(log).not.toContain("EnvironmentSupervisor.setState ok");
+        expect(log).toContain("WARN  [span] EnvironmentRpc.runStream fail ");
+        expect(log).toContain("TransportError: offline");
+        expect(log.match(/socket stalled/g)?.length).toBe(1);
+        expect(logSpy).toHaveBeenCalled();
+      }),
+  );
 });

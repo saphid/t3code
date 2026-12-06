@@ -13593,7 +13593,7 @@
   "89db5bd30310f05b": [["size"], " sur cet appareil"],
   "f5cd2498645a718f": "Partager le journal",
   "9901193346a2ffae": "Effacer le journal",
+  "2e35562650d2bf22": "Enregistre les détails de démarrage, de connexion et d’erreur dans un fichier local exclu des sauvegardes cloud, dès le lancement jusqu’à sa désactivation. Le partage inclut aussi les plantages récents au démarrage et les journaux natifs. L’app ne l’envoie jamais ; vérifiez-le avant de le partager, car il peut contenir des adresses de serveur et des noms de fils.",
   "ac7278571668fce9": "journaux",
-  "8b935b60775a3f12": "journalisation",
-  "74ac9039b7a0b279": "Enregistre les messages de démarrage et les erreurs dans un fichier local dès le lancement jusqu’à sa désactivation. Le partage inclut aussi les plantages récents au démarrage. L’app ne l’envoie jamais ; vérifiez-le avant de le partager, car il peut contenir des adresses de serveur et des noms de fils."
+  "8b935b60775a3f12": "journalisation"
 }

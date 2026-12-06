@@ -13536,7 +13536,7 @@
   "89db5bd30310f05b": [["size"], " neste dispositivo"],
   "f5cd2498645a718f": "Compartilhar registro",
   "9901193346a2ffae": "Limpar registro",
+  "2e35562650d2bf22": "Grava detalhes de inicialização, conexão e erros em um arquivo local excluído de backups na nuvem, desde o início até você desativar esta opção. Compartilhar também inclui falhas recentes de inicialização e registros nativos. O app nunca envia o arquivo; revise antes de compartilhar, pois pode incluir endereços de servidor e nomes de conversas.",
   "ac7278571668fce9": "registros",
-  "8b935b60775a3f12": "registro",
-  "74ac9039b7a0b279": "Grava mensagens de inicialização e erros em um arquivo local desde o início até você desativar esta opção. Compartilhar também inclui falhas recentes de inicialização. O app nunca envia o arquivo; revise antes de compartilhar, pois pode incluir endereços de servidor e nomes de conversas."
+  "8b935b60775a3f12": "registro"
 }

@@ -13586,7 +13586,7 @@
   "89db5bd30310f05b": [["size"], " auf diesem Gerät"],
   "f5cd2498645a718f": "Protokoll teilen",
   "9901193346a2ffae": "Protokoll löschen",
+  "2e35562650d2bf22": "Schreibt Start-, Verbindungs- und Fehlerdetails ab dem Start in eine lokale Datei, die von Cloud-Backups ausgeschlossen ist, bis du dies ausschaltest. Beim Teilen werden auch kürzliche Startabstürze und native Prozessprotokolle einbezogen. Die App lädt sie niemals hoch; prüfe sie vor dem Teilen, da sie Serveradressen und Thread-Namen enthalten kann.",
   "ac7278571668fce9": "Protokolle",
-  "8b935b60775a3f12": "Protokollierung",
-  "74ac9039b7a0b279": "Schreibt Startmeldungen und Fehler ab dem Start in eine lokale Datei, bis du dies ausschaltest. Beim Teilen werden auch kürzliche Startabstürze einbezogen. Die App lädt sie niemals hoch; prüfe sie vor dem Teilen, da sie Serveradressen und Thread-Namen enthalten kann."
+  "8b935b60775a3f12": "Protokollierung"
 }

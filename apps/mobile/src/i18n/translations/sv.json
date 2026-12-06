@@ -13406,7 +13406,7 @@
   "89db5bd30310f05b": [["size"], " på den här enheten"],
   "f5cd2498645a718f": "Dela logg",
   "9901193346a2ffae": "Rensa logg",
+  "2e35562650d2bf22": "Skriver start-, anslutnings- och felinformation till en lokal fil som undantas från molnsäkerhetskopior, från start tills du stänger av detta. Delning inkluderar även nya startkrascher och inbyggda processloggar. Appen laddar aldrig upp den; granska den innan du delar, eftersom den kan innehålla serveradresser och trådnamn.",
   "ac7278571668fce9": "loggar",
-  "8b935b60775a3f12": "loggning",
-  "74ac9039b7a0b279": "Skriver startmeddelanden och fel till en lokal fil från start tills du stänger av detta. Delning inkluderar även nya startkrascher. Appen laddar aldrig upp den; granska den innan du delar, eftersom den kan innehålla serveradresser och trådnamn."
+  "8b935b60775a3f12": "loggning"
 }

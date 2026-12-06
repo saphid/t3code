@@ -13548,7 +13548,7 @@
   "89db5bd30310f05b": [["size"], " en este dispositivo"],
   "f5cd2498645a718f": "Compartir registro",
   "9901193346a2ffae": "Borrar registro",
+  "2e35562650d2bf22": "Escribe detalles de inicio, conexión y errores en un archivo local excluido de copias en la nube, desde el inicio hasta que lo desactives. Compartir también incluye fallos de inicio recientes y registros nativos. La app nunca lo sube; revísalo antes de compartir, ya que puede incluir direcciones de servidor y nombres de hilos.",
   "ac7278571668fce9": "registros",
-  "8b935b60775a3f12": "registro",
-  "74ac9039b7a0b279": "Escribe mensajes de inicio y errores en un archivo local desde el inicio hasta que lo desactives. Compartir también incluye fallos de inicio recientes. La app nunca lo sube; revísalo antes de compartir, ya que puede incluir direcciones de servidor y nombres de hilos."
+  "8b935b60775a3f12": "registro"
 }

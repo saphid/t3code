@@ -14599,7 +14599,7 @@
   "89db5bd30310f05b": [["size"], " na tym urządzeniu"],
   "f5cd2498645a718f": "Udostępnij dziennik",
   "9901193346a2ffae": "Wyczyść dziennik",
+  "2e35562650d2bf22": "Zapisuje szczegóły uruchamiania, połączeń i błędów w lokalnym pliku wykluczonym z kopii w chmurze, od uruchomienia do wyłączenia tej opcji. Udostępnianie obejmuje też ostatnie awarie uruchamiania i natywne logi procesu. Aplikacja nigdy go nie wysyła; sprawdź go przed udostępnieniem, ponieważ może zawierać adresy serwerów i nazwy wątków.",
   "ac7278571668fce9": "dzienniki",
-  "8b935b60775a3f12": "logowanie",
-  "74ac9039b7a0b279": "Zapisuje komunikaty uruchamiania i błędy w lokalnym pliku od uruchomienia do wyłączenia tej opcji. Udostępnianie obejmuje też ostatnie awarie uruchamiania. Aplikacja nigdy go nie wysyła; sprawdź go przed udostępnieniem, ponieważ może zawierać adresy serwerów i nazwy wątków."
+  "8b935b60775a3f12": "logowanie"
 }

@@ -13333,7 +13333,7 @@
   "89db5bd30310f05b": [["size"], " on this device"],
   "f5cd2498645a718f": "Share log",
   "9901193346a2ffae": "Clear log",
+  "2e35562650d2bf22": "Writes startup, connection, and error details to a local file excluded from cloud backups, from launch until you turn this off. Sharing also includes recent startup crashes and native process logs. The app never uploads it; check it before sharing, as it can include server addresses and thread names.",
   "ac7278571668fce9": "logs",
-  "8b935b60775a3f12": "logging",
-  "74ac9039b7a0b279": "Writes startup messages and errors to a local file from launch until you turn this off. Sharing also includes recent startup crashes. The app never uploads it; check it before sharing, as it can include server addresses and thread names."
+  "8b935b60775a3f12": "logging"
 }
