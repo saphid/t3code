@@ -42,6 +42,10 @@ class T3NativeControlsModule : Module() {
       DateFormat.is24HourFormat(context)
     }
 
+    AsyncFunction("readProcessLogs").Coroutine { maxBytes: Int ->
+      withContext(Dispatchers.IO) { T3DeviceLogNative.readProcessLogs(maxBytes) }
+    }
+
     AsyncFunction("generateDpopKey") { T3DpopKeys.generate() }
 
     AsyncFunction("dpopKeyMatches") { privateKey: ByteArray, publicKey: ByteArray ->

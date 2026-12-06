@@ -1,3 +1,4 @@
+import { requireOptionalNativeModule } from "expo";
 import * as Application from "expo-application";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
@@ -19,10 +20,15 @@ import {
 const MAX_FILE_BYTES = 1_000_000;
 const FLUSH_DELAY_MS = 1_000;
 const FLUSH_BYTES = 64_000;
+const NATIVE_LOG_MAX_BYTES = 256_000;
 const UPDATES_WINDOW_MS = 7 * 24 * 60 * 60 * 1_000;
 const LEVELS: ReadonlyArray<DeviceLogLevel> = ["debug", "log", "info", "warn", "error"];
 const HOOK_KEY = Symbol.for("t3.mobile.deviceLog.hook");
 
+interface NativeControls {
+  readonly excludeFromBackup?: (uri: string) => Promise<boolean>;
+  readonly readProcessLogs?: (maxBytes: number) => Promise<string>;
+}
 interface GlobalHook {
   onConsole: (level: DeviceLogLevel, args: ReadonlyArray<unknown>) => void;
   onError: (error: unknown, isFatal?: boolean) => void;
@@ -39,12 +45,20 @@ const originalWarn = console.warn.bind(console);
 let enabled = false;
 let userChanged = false;
 let recording = false;
+let consoleSuppressed = false;
 let pending: string[] = [];
 let pendingBytes = 0;
 let currentBytes = 0;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
 
+const native = (): NativeControls | null => {
+  try {
+    return requireOptionalNativeModule<NativeControls>("T3NativeControls");
+  } catch {
+    return null;
+  }
+};
 const safeSize = (file: File) => {
   try {
     return file.exists ? file.size : 0;
@@ -54,6 +68,12 @@ const safeSize = (file: File) => {
 };
 const notify = () => {
   for (const fn of listeners) fn();
+};
+const excludeFromBackup = () => {
+  if (Platform.OS === "ios")
+    void native()
+      ?.excludeFromBackup?.(directory().uri)
+      .catch(() => {});
 };
 
 export const deviceLogEnabled = () => enabled;
@@ -91,7 +111,7 @@ export function writeDeviceLog(level: DeviceLogLevel, args: ReadonlyArray<unknow
   }
 }
 
-function flushDeviceLog() {
+export function flushDeviceLog() {
   if (flushTimer !== null) {
     clearTimeout(flushTimer);
     flushTimer = null;
@@ -126,8 +146,9 @@ function flushDeviceLog() {
 
 function install() {
   const globalRecord = globalThis as Record<PropertyKey, unknown>;
-  const onConsole = (level: DeviceLogLevel, args: ReadonlyArray<unknown>) =>
-    writeDeviceLog(level, args);
+  const onConsole = (level: DeviceLogLevel, args: ReadonlyArray<unknown>) => {
+    if (!consoleSuppressed) writeDeviceLog(level, args);
+  };
   const onError = (error: unknown, isFatal?: boolean) => {
     writeDeviceLog("error", [isFatal ? "Fatal JS error:" : "Uncaught JS error:", error], true);
     flushDeviceLog();
@@ -176,6 +197,7 @@ function startSession() {
 function start() {
   currentBytes = safeSize(currentFile());
   enabled = true;
+  excludeFromBackup();
   install();
   startSession();
   notify();
@@ -186,6 +208,7 @@ export function setDeviceLogEnabled(value: boolean) {
   if (value === enabled) return;
   if (value) {
     directory().create({ intermediates: true, idempotent: true });
+    excludeFromBackup();
     if (!marker().exists) marker().create();
     start();
     return;
@@ -200,7 +223,7 @@ export function setDeviceLogEnabled(value: boolean) {
 export async function buildDeviceLogExportText(): Promise<string | null> {
   flushDeviceLog();
   const files = [previousFile(), currentFile()].filter((file) => file.exists);
-  const [appTexts, crashes] = await Promise.all([
+  const [appTexts, crashes, nativeLogs] = await Promise.all([
     Promise.all(files.map((file) => file.text())),
     Updates.isEnabled
       ? Updates.readLogEntriesAsync(UPDATES_WINDOW_MS)
@@ -213,15 +236,20 @@ export async function buildDeviceLogExportText(): Promise<string | null> {
           })
           .catch(() => "")
       : Promise.resolve(""),
+    native()
+      ?.readProcessLogs?.(NATIVE_LOG_MAX_BYTES)
+      .then((text) => text.trim())
+      .catch(() => "") ?? Promise.resolve(""),
   ]);
   const appLog = appTexts.join("").trimStart();
-  if (!appLog && !crashes) return null;
+  if (!appLog && !crashes && !nativeLogs) return null;
   const info = appInfo();
   const sections = [
     `=== T3 Code Diagnostic Export · ${new Date().toISOString()} ===\nApp: ${info.version} (${info.build})${info.updateId ? ` · update ${info.updateId}` : ""}\nDevice: ${info.platform} · ${info.device}`,
   ];
   if (appLog) sections.push(`--- App log ---\n${appLog}`);
   if (crashes) sections.push(`--- Startup crashes (last 7 days) ---\n${crashes}`);
+  if (nativeLogs) sections.push(`--- Native process log (current launch) ---\n${nativeLogs}`);
   return `${redactDeviceLogText(sections.join("\n\n"))}\n`;
 }
 
@@ -267,7 +295,19 @@ export function clearDeviceLog() {
   else notify();
 }
 
-registerDeviceLogSink({ isEnabled: () => enabled, write: writeDeviceLog });
+registerDeviceLogSink({
+  isEnabled: () => enabled,
+  write: writeDeviceLog,
+  withoutConsole: <T>(fn: () => T) => {
+    const previous = consoleSuppressed;
+    consoleSuppressed = true;
+    try {
+      return fn();
+    } finally {
+      consoleSuppressed = previous;
+    }
+  },
+});
 
 function recheckAfterUnlock() {
   if (Platform.OS !== "ios") return;
