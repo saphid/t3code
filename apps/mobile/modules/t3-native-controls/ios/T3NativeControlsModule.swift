@@ -239,6 +239,16 @@ public final class T3NativeControlsModule: Module {
     UIApplication.shared.isProtectedDataAvailable
   }
 
+  @JS(.concurrent)
+  func excludeFromBackup(uri: String) async -> Bool {
+    T3DeviceLogNative.excludeFromBackup(uri: uri)
+  }
+
+  @JS(.concurrent)
+  func readProcessLogs(maxBytes: Int) async -> String {
+    T3DeviceLogNative.readProcessLogs(maxBytes: maxBytes)
+  }
+
   private func launchArgument(_ flag: String) -> String? {
     let arguments = ProcessInfo.processInfo.arguments
     guard

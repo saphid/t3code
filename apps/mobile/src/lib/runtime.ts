@@ -7,6 +7,10 @@ import { layerRemoteHttpClient } from "@t3tools/client-runtime/rpc";
 import * as Dpop from "../features/cloud/dpop";
 import * as ManagedRelayLayer from "../features/cloud/managedRelayLayer";
 import { resolveCloudPublicConfig } from "../features/cloud/publicConfig";
+import {
+  layerDeviceLogEffect,
+  layerDeviceLogRelayTap,
+} from "../features/diagnostics/deviceLogEffect";
 import * as Tracing from "../features/observability/tracing";
 import * as NativeWebSocket from "../native/nativeWebSocket";
 import * as Persistence from "../persistence/layer";
@@ -20,22 +24,28 @@ function configuredRelayUrl(): string {
 }
 
 const layerHttpClient = layerRemoteHttpClient(fetch);
+const layerTracing = layerDeviceLogRelayTap.pipe(
+  Layer.provide(Tracing.layer),
+  Layer.provide(layerHttpClient),
+);
 
 type RuntimeLayerSource =
   | ReturnType<typeof ManagedRelayLayer.layer>
   | typeof NativeWebSocket.layer
+  | typeof layerDeviceLogEffect
   | typeof Dpop.layer
   | typeof layerHttpClient
-  | typeof Persistence.layer
-  | typeof Tracing.layer;
+  | typeof layerTracing
+  | typeof Persistence.layer;
 
-const layerRuntime = Layer.merge(
+const layerRuntime = Layer.mergeAll(
   ManagedRelayLayer.layer(configuredRelayUrl()),
   NativeWebSocket.layer,
+  layerDeviceLogEffect,
 ).pipe(
   Layer.provideMerge(Dpop.layer),
   Layer.provideMerge(layerHttpClient),
-  Layer.provideMerge(Tracing.layer.pipe(Layer.provide(layerHttpClient))),
+  Layer.provideMerge(layerTracing),
   Layer.provideMerge(Persistence.layer),
   // These layers read the keychain and the database while they build, and a
   // failed build is kept for the life of the process.

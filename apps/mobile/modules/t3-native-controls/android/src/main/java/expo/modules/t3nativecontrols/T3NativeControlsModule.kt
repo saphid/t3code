@@ -44,6 +44,10 @@ class T3NativeControlsModule : Module() {
 
     AsyncFunction("consumeLaunchIntent", ::consumeLaunchIntent).runOnQueue(Queues.MAIN)
 
+    AsyncFunction("readProcessLogs").Coroutine { maxBytes: Int ->
+      withContext(Dispatchers.IO) { T3DeviceLogNative.readProcessLogs(maxBytes) }
+    }
+
     AsyncFunction("generateDpopKey") { T3DpopKeys.generate() }
 
     AsyncFunction("dpopKeyMatches") { privateKey: ByteArray, publicKey: ByteArray ->
