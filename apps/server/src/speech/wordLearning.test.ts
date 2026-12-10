@@ -21,10 +21,14 @@ import * as SpeechWordLearning from "./wordLearning.ts";
 
 const projectId = ProjectId.make("project-1");
 
-const learningLayer = (settings: ServerSettings, workspaceRoot = "/nonexistent/t3code") => {
+const learningLayer = (
+  settings: ServerSettings,
+  workspaceRoot = "/nonexistent/t3code",
+  transcription = "- T3 Code\n2. `Effect`\nT3 code\nx\nlxso2",
+) => {
   const writes: ServerSettingsPatch[] = [];
   const generate = vi.fn((_input: { readonly prompt: string }) =>
-    Effect.succeed({ transcription: "- T3 Code\n2. `Effect`\nT3 code\nx\nlxso2" }),
+    Effect.succeed({ transcription }),
   );
   const layer = SpeechWordLearning.layer.pipe(
     Layer.provide(
@@ -121,4 +125,27 @@ it.effect("sends the project's own docs but never a file a docs link points to",
     expect(prompt).toContain("Project jargon: Orchestrator");
     expect(prompt).not.toContain("outside the project");
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("keeps only the terms from fenced, bulleted, or one-line model answers", () =>
+  Effect.gen(function* () {
+    const replies = [
+      '```json\n[\n  "T3 Code",\n  "Effect",\n  "3.js"\n]\n```',
+      "Here are the terms I chose for this project.\n- **T3 Code**\n- Effect: the TS library\n- 3.js",
+      "Sure, here are the terms: T3 Code, Effect and 3.js.",
+      'Here are the terms:\n{ "terms": ["T3 Code", "Effect", "3.js"] }',
+      "## Terms\n- **T3 Code:** the product\n- **Effect:** the TS library\n- **3.js:** rendering",
+    ];
+    for (const reply of replies) {
+      const { layer } = learningLayer(
+        { ...DEFAULT_SERVER_SETTINGS, speechLearnWords: true },
+        undefined,
+        reply,
+      );
+      const learned = yield* SpeechWordLearning.SpeechWordLearning.use((service) =>
+        service.learn({ projectId, names: [], refresh: false }),
+      ).pipe(Effect.provide(layer));
+      expect(learned.words.map(({ term }) => term)).toEqual(["T3 Code", "Effect", "3.js"]);
+    }
+  }),
 );

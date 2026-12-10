@@ -75,28 +75,48 @@ function frequentFileNames(paths: ReadonlyArray<string>): string[] {
     .map(({ name }) => name);
 }
 
-function jsonStrings(text: string): string[] | null {
+/** The first JSON array in the answer, alone or inside an object, wherever the model put it. */
+function jsonTerms(text: string): string[] | null {
+  const start = text.search(/[[{]/);
+  if (start < 0) return null;
   try {
-    const value: unknown = JSON.parse(text);
-    return Array.isArray(value) ? value.filter((item) => typeof item === "string") : null;
+    const value: unknown = JSON.parse(
+      text.slice(start, Math.max(text.lastIndexOf("]"), text.lastIndexOf("}")) + 1),
+    );
+    const list =
+      Array.isArray(value) || value === null || typeof value !== "object"
+        ? value
+        : Object.values(value).find((entry) => Array.isArray(entry));
+    return Array.isArray(list) ? list.filter((item) => typeof item === "string") : null;
   } catch {
     return null;
   }
 }
 
-/** Reads the model's list, which may arrive fenced, numbered, explained, or on one line. */
+/** Reads the model's list, which may arrive fenced, as JSON, as bullets, or on one line. */
 function parseLearnedWords(text: string): SpeechCustomWords {
-  const lines = (jsonStrings(text.trim()) ?? text.split("\n")).filter(
-    (line) => !/^\s*```/.test(line) && !/:\s*$/.test(line),
-  );
-  const items = lines.length === 1 ? (lines[0]?.split(",") ?? []) : lines;
+  const body = text.replaceAll("**", "");
+  // Fences, headings, and "Here are the terms:" lines frame the list; they are not terms.
+  const lines = body
+    .split(/\r?\n/)
+    .filter((line) => line.trim() && !/^\s*(?:```|#)/.test(line) && !/:\s*$/.test(line));
+  const oneLine = lines.length === 1 ? (lines[0] ?? "") : null;
+  const items =
+    jsonTerms(body) ??
+    (oneLine === null
+      ? lines
+      : oneLine.slice(oneLine.lastIndexOf(": ") + 1).split(/,\s*(?:and\s+)?|\s+and\s+/));
   const terms = items.flatMap((item) => {
     const term = item
-      .replace(/^\s*(?:[-*•]\s+|\d+[.)]\s*)/, "")
+      .trim()
+      .replace(/^(?:[-*•]|\d+[.)])\s+/, "")
       .replace(/(?:\s+[-–—]\s+|:\s+|\s+\().*$/, "")
-      .replace(/^["'`]+|["'`,]+$/g, "")
+      .replace(/^["'`[]+|["'`\],]+$/g, "")
+      .replace(/\.$/, "")
       .trim()
       .normalize("NFC");
+    // A sentence, such as an introduction, is not a term.
+    if (term.split(/\s+/).length > 4) return [];
     return term.length >= 2 && term.length <= 50 ? [{ term, aliases: [] }] : [];
   });
   return normalizeSpeechCustomWords(terms).slice(0, MAX_LEARNED_WORDS);
