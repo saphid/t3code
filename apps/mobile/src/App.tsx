@@ -111,6 +111,7 @@ import {
 import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
 import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
 import { writeDeviceLog } from "./features/diagnostics/deviceLogBridge";
+import { installDeviceLogProbes } from "./features/diagnostics/deviceLogProbes";
 import { installAppUpdateChecks } from "./features/updates/app-updates";
 import { perfProbe } from "./features/development/perf-probe-hooks";
 
@@ -236,6 +237,7 @@ function installForegroundReturns(): () => void {
 }
 
 const appServiceDisposers = [
+  installDeviceLogProbes(),
   installUiRuntimeMemoryWarningGc(),
   installForegroundReturns(),
   subscribeComposerDraftModelReconciliation({

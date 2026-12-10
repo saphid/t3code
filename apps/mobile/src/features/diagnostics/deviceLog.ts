@@ -7,8 +7,10 @@ import * as Updates from "expo-updates";
 import { AppState, Platform } from "react-native";
 
 import { beginForegroundHandoff } from "../../lib/foreground-handoff";
+import { uuidv4 } from "../../lib/uuid";
 import { formatStartupCrashReport, parseStartupCrashRecords } from "./crash-log-model";
 import { registerDeviceLogSink } from "./deviceLogBridge";
+import { enqueueDeviceLogUpload, setDeviceLogUploadDevice } from "./deviceLogUpload";
 import {
   type DeviceLogLevel,
   formatDeviceLogExportFilename,
@@ -24,6 +26,8 @@ const NATIVE_LOG_MAX_BYTES = 256_000;
 const UPDATES_WINDOW_MS = 7 * 24 * 60 * 60 * 1_000;
 const LEVELS: ReadonlyArray<DeviceLogLevel> = ["debug", "log", "info", "warn", "error"];
 const HOOK_KEY = Symbol.for("t3.mobile.deviceLog.hook");
+// Private builds can start logging without a visit to Settings; turning it off still sticks.
+const DEFAULT_ON = process.env.EXPO_PUBLIC_T3_DEVICE_LOG_DEFAULT_ON === "1";
 
 interface NativeControls {
   readonly excludeFromBackup?: (uri: string) => Promise<boolean>;
@@ -37,6 +41,9 @@ interface GlobalHook {
 
 const directory = () => new Directory(Paths.document, "device-log");
 const marker = () => new File(directory(), "enabled");
+const optOut = () => new File(directory(), "disabled");
+const installIdFile = () => new File(directory(), "install-id");
+const shouldStart = () => marker().exists || (DEFAULT_ON && !optOut().exists);
 const currentFile = () => new File(directory(), "current.log");
 const previousFile = () => new File(directory(), "previous.log");
 const exportDirectory = () => new Directory(Paths.cache, "device-log-exports");
@@ -120,6 +127,7 @@ export function flushDeviceLog() {
   const text = redactDeviceLogText(pending.join(""));
   pending = [];
   pendingBytes = 0;
+  enqueueDeviceLogUpload(text);
   try {
     const file = currentFile();
     if (currentBytes > 0 && currentBytes + text.length > MAX_FILE_BYTES) {
@@ -194,8 +202,22 @@ function startSession() {
   flushDeviceLog();
 }
 
+function readInstallId() {
+  try {
+    const file = installIdFile();
+    if (file.exists) return file.textSync().trim();
+    const id = uuidv4();
+    file.create({ intermediates: true });
+    file.writeSync(id);
+    return id;
+  } catch {
+    return "unknown";
+  }
+}
+
 function start() {
   currentBytes = safeSize(currentFile());
+  setDeviceLogUploadDevice(`${Device.modelName ?? "device"}-${readInstallId().slice(0, 8)}`);
   enabled = true;
   excludeFromBackup();
   install();
@@ -210,10 +232,12 @@ export function setDeviceLogEnabled(value: boolean) {
     directory().create({ intermediates: true, idempotent: true });
     excludeFromBackup();
     if (!marker().exists) marker().create();
+    if (optOut().exists) optOut().delete();
     start();
     return;
   }
   if (marker().exists) marker().delete();
+  if (DEFAULT_ON && !optOut().exists) optOut().create({ intermediates: true });
   writeDeviceLog("info", ["[device-log] turned off"], true);
   flushDeviceLog();
   enabled = false;
@@ -314,13 +338,13 @@ function recheckAfterUnlock() {
   void import("../../lib/protectedData")
     .then(({ whenProtectedDataAvailable }) => whenProtectedDataAvailable())
     .then(() => {
-      if (!userChanged && !enabled && marker().exists) start();
+      if (!userChanged && !enabled && shouldStart()) start();
     })
     .catch(() => {});
 }
 
 try {
-  if (marker().exists) start();
+  if (shouldStart()) start();
   else if (Platform.OS === "ios" && AppState.currentState !== "active") recheckAfterUnlock();
 } catch (error) {
   originalWarn("[device-log] could not read the logging setting", error);
