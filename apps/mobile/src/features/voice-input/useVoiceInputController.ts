@@ -20,6 +20,7 @@ export function useVoiceInputController(input: {
   readonly hidden?: boolean;
   readonly onChangeDraftMessage: (value: string) => void;
   readonly onChangeSelection: (selection: ComposerEditorSelection) => void;
+  readonly readVocabulary?: () => ReadonlyArray<string>;
 }) {
   const global = useGlobalVoiceInput();
   const { session } = global;
@@ -58,6 +59,7 @@ export function useVoiceInputController(input: {
           }
         },
         captured.selection,
+        captured.readVocabulary,
       ),
       label: captured.label,
     });

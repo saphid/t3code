@@ -20,9 +20,10 @@ public class T3VoiceTranscriptionModule: Module {
       }
     }
 
-    AsyncFunction("transcribeWithAppleSpeech") { (uri: URL, locale: String) async throws -> String in
+    AsyncFunction("transcribeWithAppleSpeech") {
+      (uri: URL, locale: String, vocabulary: [String]?) async throws -> String in
       guard #available(iOS 26, *) else { throw CocoaError(.featureUnsupported) }
-      return try await AppleSpeechEngine.transcribe(locale, file: uri)
+      return try await AppleSpeechEngine.transcribe(locale, file: uri, vocabulary: vocabulary ?? [])
     }
 
     AsyncFunction("decodeRecording") { (uri: URL) throws -> Data in

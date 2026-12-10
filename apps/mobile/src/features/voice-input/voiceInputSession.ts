@@ -20,6 +20,8 @@ export type VoiceInputTarget = {
   readonly label?: string;
   readonly readDraft: () => VoiceDraftSnapshot | null;
   readonly commitDraft: VoiceInputControllerDependencies["commitDraft"];
+  /** Read once when a recording starts. */
+  readonly readVocabulary?: () => ReadonlyArray<string>;
 };
 
 export type VoiceInputSnapshot = {
@@ -52,6 +54,7 @@ export function createVoiceInputTarget(
   readText: () => string | null,
   commitDraft: VoiceInputTarget["commitDraft"],
   selection: VoiceDraftSnapshot["selection"],
+  readVocabulary?: () => ReadonlyArray<string>,
 ): VoiceInputTarget {
   return {
     ownerKey,
@@ -60,6 +63,7 @@ export function createVoiceInputTarget(
       return text === null ? null : { ownerKey, text, selection };
     },
     commitDraft,
+    ...(readVocabulary ? { readVocabulary } : {}),
   };
 }
 
@@ -72,6 +76,7 @@ export class VoiceInputSession {
   private readonly dependencies: VoiceInputSessionDependencies;
   private target: VoiceInputTarget | null = null;
   private startText: string | null = null;
+  private vocabulary: ReadonlyArray<string> = [];
   private snapshot: VoiceInputSnapshot = {
     state: IDLE_STATE,
     ownerKey: null,
@@ -89,6 +94,13 @@ export class VoiceInputSession {
     this.controller = new VoiceInputController({
       resolve: m,
       ...dependencies,
+      getTranscriber: () => {
+        const transcriber = dependencies.getTranscriber();
+        const vocabulary = this.vocabulary;
+        return transcriber && vocabulary.length > 0
+          ? { prepare: (options) => transcriber.prepare({ ...options, vocabulary }) }
+          : transcriber;
+      },
       onStateChange: (state) => this.handleStateChange(state),
       // The target's selection is fixed at start, so a draft changed since refuses the transcript.
       readDraft: () => {
@@ -134,6 +146,7 @@ export class VoiceInputSession {
     if (voiceInputBlocksSubmission(this.controller.currentState)) return Promise.resolve();
     this.target = target;
     this.startText = target.readDraft()?.text ?? null;
+    this.vocabulary = target.readVocabulary?.() ?? [];
     return this.controller.start();
   }
 

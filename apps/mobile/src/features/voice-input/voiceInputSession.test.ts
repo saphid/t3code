@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type { PreparedVoiceTranscription } from "@t3tools/client-runtime/voice-input";
+import type {
+  PreparedVoiceTranscription,
+  VoiceTranscriptionOptions,
+} from "@t3tools/client-runtime/voice-input";
 import { resetVoiceInputGlobalsForTests } from "../../../../../packages/client-runtime/src/voice-input/controller";
 import {
   acquireAudioSession,
@@ -42,10 +45,12 @@ function createSession(
     record: vi.fn(),
     stop: vi.fn(async () => {}),
   };
-  const prepare = vi.fn(async (): Promise<PreparedVoiceTranscription> => ({
-    locale: "en-US",
-    transcribe: async () => "spoken text",
-  }));
+  const prepare = vi.fn(
+    async (_options: VoiceTranscriptionOptions): Promise<PreparedVoiceTranscription> => ({
+      locale: "en-US",
+      transcribe: async () => "spoken text",
+    }),
+  );
   const session = new VoiceInputSession({
     recorder,
     getTranscriber: () => ({ prepare }),
@@ -138,6 +143,24 @@ describe("global voice input", () => {
       });
     },
   );
+
+  it("gives the transcriber the starting draft's vocabulary, and none to a draft without one", async () => {
+    const { session, prepare } = createSession();
+    const target = createVoiceInputTarget(
+      "first",
+      () => "",
+      vi.fn(),
+      { start: 0, end: 0 },
+      () => ["T3 Code"],
+    );
+    await session.start(target);
+    await session.controller.stop();
+    await session.start(createVoiceInputTarget("second", () => "", vi.fn(), { start: 0, end: 0 }));
+    expect(prepare.mock.calls.map(([options]) => options.vocabulary)).toEqual([
+      ["T3 Code"],
+      undefined,
+    ]);
+  });
 
   it("appends to the starting draft after its screen leaves and another draft opens", async () => {
     const { session, recorder } = createSession();

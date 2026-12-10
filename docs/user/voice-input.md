@@ -27,7 +27,7 @@ In **Settings → Voice → Transcription**, filter by language, download a mode
 
 - **Language & translation**: Pick a language or **Auto** (plus **Translate to English** where supported).
 - **Personal & project dictionaries**: Add custom terms and common misspelling aliases in **Settings → Voice** (device-level) or scoped to a project/environment (up to 100 combined entries; project entries take priority).
-- **Learn words** (off by default): Your [text generation model](./text-generation.md) picks names from a project's code and docs, plus the names of your other projects and environments. A project learns the first time you dictate in it; your own dictionary entries take priority. Review, remove, or **Relearn** them in **Settings → Voice** with a project selected.
+- **Learn words** (off by default): Your [text generation model](./text-generation.md) picks names from a project's code and docs, plus the names of your other projects and environments. A project learns the first time you dictate in it; your own dictionary entries take priority. Review, remove, or **Relearn** them in **Settings → Voice** with a project selected. On iPhone, on-device dictation in a thread also favors that project's dictionary and learned words.
 - **Silence filtering & filler removal**: Skip silence (on by default) and strip hesitation words.
 - **Transcript cleanup** (off by default): Sends the finished transcript and surrounding draft text (never audio) to your [text generation model](./text-generation.md) (or a dedicated **Cleanup model**) to fix punctuation, numbers, and spoken self-corrections (optionally using a custom **Correction cue** like "scratch that"). Press **Skip** during cleanup to insert raw text.
 

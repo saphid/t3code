@@ -5,6 +5,8 @@ import * as Schema from "effect/Schema";
 /** Cancellation is cooperative: settle only after the underlying work has stopped. */
 export type VoiceTranscriptionOptions = {
   readonly signal: AbortSignal;
+  /** Names to favor, such as a project's dictionary; a transcriber that cannot use them ignores them. */
+  readonly vocabulary?: ReadonlyArray<string>;
 };
 
 export type VoiceStreamingSession = {

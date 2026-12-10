@@ -15,7 +15,11 @@ import {
 interface AppleSpeechModule {
   isAppleSpeechAvailable?: () => boolean;
   prepareAppleSpeech: (locale: string) => Promise<string | null>;
-  transcribeWithAppleSpeech: (uri: string, locale: string) => Promise<string>;
+  transcribeWithAppleSpeech: (
+    uri: string,
+    locale: string,
+    vocabulary?: ReadonlyArray<string>,
+  ) => Promise<string>;
 }
 
 const native = requireOptionalNativeModule<AppleSpeechModule>("T3VoiceTranscription");
@@ -54,7 +58,7 @@ export async function getLocalVoiceTranscriber(): Promise<VoiceTranscriber | nul
 async function prepareVoiceTranscription(
   native: AppleSpeechModule,
   locales: readonly string[],
-  { signal }: VoiceTranscriptionOptions,
+  { signal, vocabulary }: VoiceTranscriptionOptions,
 ): Promise<PreparedVoiceTranscription> {
   throwIfVoiceTranscriptionAborted(signal);
   if (!native?.isAppleSpeechAvailable?.()) {
@@ -95,7 +99,10 @@ async function prepareVoiceTranscription(
       return null;
     },
     transcribe: async (uri, options) =>
-      transcribeVoiceRecording(native, uri, await ready(options.signal), options),
+      transcribeVoiceRecording(native, uri, await ready(options.signal), {
+        ...options,
+        ...(vocabulary ? { vocabulary } : {}),
+      }),
   };
 }
 
@@ -147,11 +154,13 @@ async function transcribeVoiceRecording(
   native: AppleSpeechModule,
   uri: string,
   locale: string,
-  { signal }: VoiceTranscriptionOptions,
+  { signal, vocabulary }: VoiceTranscriptionOptions,
 ): Promise<string> {
   try {
     throwIfVoiceTranscriptionAborted(signal);
-    const text = await native.transcribeWithAppleSpeech(uri, locale);
+    const text = await (vocabulary?.length
+      ? native.transcribeWithAppleSpeech(uri, locale, vocabulary)
+      : native.transcribeWithAppleSpeech(uri, locale));
     throwIfVoiceTranscriptionAborted(signal);
     return text;
   } catch (error) {
