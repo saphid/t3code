@@ -9,6 +9,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { useContext, useEffect, useEffectEvent, useMemo } from "react";
 
 import { connectionAtomRuntime } from "../connection/runtime";
+import { noteDeviceLogRender } from "../features/diagnostics/deviceLogBridge";
 import { useEnvironments } from "./environments";
 import { relayEnvironmentDiscovery } from "./relay";
 import { useEnvironmentQuery } from "./query";
@@ -25,6 +26,7 @@ export function useLinkedEnvironments(
   environmentId: EnvironmentId | null,
   wanted: ReadonlyArray<EnvironmentId> = [],
 ): ReadonlyMap<EnvironmentId, string> {
+  noteDeviceLogRender("useLinkedEnvironments");
   const { environments } = useEnvironments();
   const offered = offersLinkedEnvironments(
     environments.find((environment) => environment.environmentId === environmentId)?.serverConfig,
