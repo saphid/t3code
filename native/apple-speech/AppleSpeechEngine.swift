@@ -66,9 +66,7 @@ enum AppleSpeechEngine {
     return locale.identifier(.bcp47)
   }
 
-  static func transcribe(_ identifier: String, file: URL, vocabulary: [String] = []) async throws
-    -> String
-  {
+  static func transcribe(_ identifier: String, file: URL, vocabulary: [String] = []) async throws -> String {
     try requireAvailable()
     guard file.isFileURL else { throw CocoaError(.fileReadUnsupportedScheme) }
     let audioFile = try AVAudioFile(forReading: file)
