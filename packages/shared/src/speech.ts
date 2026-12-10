@@ -164,17 +164,21 @@ export function chooseSetupSpeechModel<
 const vocabularyKey = (value: string) => value.trim().normalize("NFC").toLocaleLowerCase();
 
 /**
- * Project spellings win over personal ones, and both over learned ones. Hint terms, such as the
- * project name or the correction cue, only steer recognition, so they travel apart from the dictionary.
+ * Project spellings win over personal ones. Hint terms, such as the project name or the correction
+ * cue, and learned terms only steer recognition, so they travel apart from the dictionary.
  */
 export function resolveSpeechVocabulary(input: {
   readonly personal: SpeechCustomWords;
   readonly project: SpeechCustomWords;
   readonly learned?: SpeechCustomWords;
   readonly hints?: ReadonlyArray<string>;
-}): { readonly speechCustomWords: SpeechCustomWords; readonly speechHints: string[] } {
+}): {
+  readonly speechCustomWords: SpeechCustomWords;
+  readonly speechHints: string[];
+  readonly speechLearnedWords: string[];
+} {
   const seen = new Set<string>();
-  const speechCustomWords = [...input.project, ...input.personal, ...(input.learned ?? [])]
+  const speechCustomWords = [...input.project, ...input.personal]
     .flatMap(({ term, aliases }) => {
       if (seen.has(vocabularyKey(term))) return [];
       seen.add(vocabularyKey(term));
@@ -196,7 +200,15 @@ export function resolveSpeechVocabulary(input: {
     known.add(vocabularyKey(term));
     return [term];
   });
-  return { speechCustomWords, speechHints };
+  // Unreviewed, so they never join the dictionary, whose terms also correct similar-sounding words.
+  const speechLearnedWords = (input.learned ?? [])
+    .flatMap(({ term }) => {
+      if (known.has(vocabularyKey(term))) return [];
+      known.add(vocabularyKey(term));
+      return [term];
+    })
+    .slice(0, 40);
+  return { speechCustomWords, speechHints, speechLearnedWords };
 }
 
 /** Binary requests contain a four-byte JSON length, UTF-8 options, then unencoded PCM. */

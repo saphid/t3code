@@ -247,7 +247,7 @@ function elevenLabsAudioBody(
   if (language !== "auto") form.set("language_code", language);
   // Scribe accepts key terms of up to 50 characters and five words.
   for (const term of speechRecognitionWords(
-    options.speechHints,
+    options,
     options.speechCustomWords.map(({ term }) => term),
   )) {
     if (term.length <= 50 && term.split(/\s+/).length <= 5) form.append("keyterms", term);
@@ -267,7 +267,7 @@ function audioBody(
   form.set("model", endpoints[provider].model);
   if (language !== "auto") form.set(provider === "openai" ? "languages[]" : "language", language);
   for (const term of speechRecognitionWords(
-    options.speechHints,
+    options,
     options.speechCustomWords.map(({ term }) => term),
   )) {
     if (provider === "openai" && /[<>\r\n]/.test(term)) continue;

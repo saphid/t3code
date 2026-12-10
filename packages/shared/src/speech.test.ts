@@ -53,7 +53,7 @@ describe("speech PCM request framing", () => {
 });
 
 describe("resolveSpeechVocabulary", () => {
-  it("prefers project spellings, then personal over learned, and keeps hints out of the dictionary", () => {
+  it("prefers project spellings and keeps hints and learned terms out of the dictionary", () => {
     const personal = Array.from({ length: 100 }, (_, index) => ({
       term: `word${index}`,
       aliases: index === 0 ? ["Effect"] : [],
@@ -65,6 +65,8 @@ describe("resolveSpeechVocabulary", () => {
       hints: ["  T3   Code ", "word1", "", "x".repeat(51), "t3 code"],
     });
     expect(resolved.speechHints).toEqual(["T3 Code"]);
+    // Learned terms only steer recognition; in the dictionary they would rewrite similar words.
+    expect(resolved.speechLearnedWords).toEqual(["Learned"]);
     expect(resolved.speechCustomWords).toHaveLength(100);
     expect(resolved.speechCustomWords.slice(0, 2)).toEqual([
       { term: "effect", aliases: ["a fact"] },

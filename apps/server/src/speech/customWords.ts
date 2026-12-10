@@ -1,4 +1,4 @@
-import type { SpeechCustomWords } from "@t3tools/contracts";
+import type { SpeechCustomWords, SpeechTranscriptionOptions } from "@t3tools/contracts";
 
 // These scripts are written without spaces, so a neighbor in one of them still ends a word.
 const UNSPACED_SCRIPTS = "\\p{scx=Han}\\p{scx=Hiragana}\\p{scx=Katakana}";
@@ -199,11 +199,15 @@ export function applySpeechAliases(text: string, words: SpeechCustomWords): stri
   return makeSpeechTextCorrector([], words)(text);
 }
 
-/** Hints first, so they survive the 100-term cap that cloud providers such as xAI enforce. */
+/**
+ * Hints first, so they survive the 100-term cap that cloud providers such as xAI enforce; learned
+ * terms last, so they never crowd out words someone chose.
+ */
 export const speechRecognitionWords = (
-  hints: readonly string[] | undefined,
+  options: Pick<SpeechTranscriptionOptions, "speechHints" | "speechLearnedWords">,
   terms: readonly string[],
-): string[] => [...(hints ?? []), ...terms].slice(0, 100);
+): string[] =>
+  [...(options.speechHints ?? []), ...terms, ...(options.speechLearnedWords ?? [])].slice(0, 100);
 
 const normalizeWord = (word: string) => word.replace(/\s+/g, " ").trim();
 

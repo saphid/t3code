@@ -148,7 +148,7 @@ export class VoiceInputSession {
         const cleanupGrant = context.cleanup ? readCleanupGrant() : null;
         const cleanupEnabled = cleanupGrant !== null;
         const cue = cleanupEnabled && context.cleanupPrepared ? settings.speechCorrectionWord : "";
-        const { speechCustomWords, speechHints } = resolveSpeechVocabulary({
+        const { speechCustomWords, speechHints, speechLearnedWords } = resolveSpeechVocabulary({
           personal: settings.speechCustomWords,
           project: context.projectWords,
           learned: context.learnedWords,
@@ -170,6 +170,7 @@ export class VoiceInputSession {
           speechTranslateToEnglish: settings.speechTranslateToEnglish,
           speechCustomWords,
           ...(speechHints.length > 0 ? { speechHints } : {}),
+          ...(speechLearnedWords.length > 0 ? { speechLearnedWords } : {}),
           speechRemoveFillerWords: settings.speechRemoveFillerWords,
           ...(cue.trim() ? { speechCorrectionWord: cue } : {}),
           speechSilenceFiltering: settings.speechSilenceFiltering,

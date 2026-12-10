@@ -8,6 +8,8 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import { expect, vi } from "vite-plus/test";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -19,9 +21,9 @@ import * as SpeechWordLearning from "./wordLearning.ts";
 
 const projectId = ProjectId.make("project-1");
 
-const learningLayer = (settings: ServerSettings) => {
+const learningLayer = (settings: ServerSettings, workspaceRoot = "/nonexistent/t3code") => {
   const writes: ServerSettingsPatch[] = [];
-  const generate = vi.fn(() =>
+  const generate = vi.fn((_input: { readonly prompt: string }) =>
     Effect.succeed({ transcription: "- T3 Code\n2. `Effect`\nT3 code\nx\nlxso2" }),
   );
   const layer = SpeechWordLearning.layer.pipe(
@@ -40,7 +42,7 @@ const learningLayer = (settings: ServerSettings) => {
           Effect.succeedSome({
             id: projectId,
             title: "t3code",
-            workspaceRoot: "/nonexistent/t3code",
+            workspaceRoot,
             defaultModelSelection: null,
             scripts: [],
             createdAt: "2026-01-01T00:00:00.000Z",
@@ -100,4 +102,23 @@ it.effect("refuses to learn while learning is off for the project", () =>
     expect(error.reason).toBe("disabled");
     expect(off.generate).not.toHaveBeenCalled();
   }),
+);
+
+it.effect("sends the project's own docs but never a file a docs link points to", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-learn-words-" });
+    const outside = yield* fileSystem.makeTempFileScoped();
+    yield* fileSystem.writeFileString(outside, "outside the project");
+    yield* fileSystem.symlink(outside, path.join(root, "README.md"));
+    yield* fileSystem.writeFileString(path.join(root, "AGENTS.md"), "Project jargon: Orchestrator");
+    const linked = learningLayer({ ...DEFAULT_SERVER_SETTINGS, speechLearnWords: true }, root);
+    yield* SpeechWordLearning.SpeechWordLearning.use((service) =>
+      service.learn({ projectId, names: [], refresh: false }),
+    ).pipe(Effect.provide(linked.layer));
+    const prompt = linked.generate.mock.calls[0]?.[0].prompt ?? "";
+    expect(prompt).toContain("Project jargon: Orchestrator");
+    expect(prompt).not.toContain("outside the project");
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

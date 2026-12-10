@@ -22,7 +22,7 @@ import { normalizeSpeechCustomWords } from "./customWords.ts";
 
 const MAX_LEARNED_WORDS = 40;
 const MAX_FILE_NAMES = 300;
-const DOC_EXCERPT_CHARACTERS = 4_000;
+const DOC_EXCERPT_BYTES = 4_000;
 const DOC_FILES = ["README.md", "AGENTS.md"];
 // Folder names every codebase shares; they would crowd out the names that identify this one.
 const GENERIC_NAMES = new Set(
@@ -75,13 +75,28 @@ function frequentFileNames(paths: ReadonlyArray<string>): string[] {
     .map(({ name }) => name);
 }
 
-/** Reads one term per line, dropping list markers, quotes, and anything a dictionary can't hold. */
+function jsonStrings(text: string): string[] | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return Array.isArray(value) ? value.filter((item) => typeof item === "string") : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reads the model's list, which may arrive fenced, numbered, explained, or on one line. */
 function parseLearnedWords(text: string): SpeechCustomWords {
-  const terms = text.split("\n").flatMap((line) => {
-    const term = line
-      .replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "")
-      .replace(/^["'`]+|["'`]+$/g, "")
-      .trim();
+  const lines = (jsonStrings(text.trim()) ?? text.split("\n")).filter(
+    (line) => !/^\s*```/.test(line) && !/:\s*$/.test(line),
+  );
+  const items = lines.length === 1 ? (lines[0]?.split(",") ?? []) : lines;
+  const terms = items.flatMap((item) => {
+    const term = item
+      .replace(/^\s*(?:[-*•]\s+|\d+[.)]\s*)/, "")
+      .replace(/(?:\s+[-–—]\s+|:\s+|\s+\().*$/, "")
+      .replace(/^["'`]+|["'`,]+$/g, "")
+      .trim()
+      .normalize("NFC");
     return term.length >= 2 && term.length <= 50 ? [{ term, aliases: [] }] : [];
   });
   return normalizeSpeechCustomWords(terms).slice(0, MAX_LEARNED_WORDS);
@@ -135,11 +150,25 @@ const make = Effect.gen(function* () {
         Effect.orElseSucceed((): string[] => []),
       );
 
+  // A checked-out link can point at /dev/zero or outside the project, so read only a bounded regular file.
+  const readExcerpt = Effect.fn("SpeechWordLearning.readExcerpt")(
+    function* (filePath: string) {
+      if ((yield* fileSystem.lstat(filePath)).type !== "File") return null;
+      const file = yield* fileSystem.open(filePath);
+      const bytes = yield* file.readAlloc(DOC_EXCERPT_BYTES);
+      return Option.match(bytes, {
+        onNone: () => null,
+        onSome: (value) => new TextDecoder().decode(value),
+      });
+    },
+    Effect.scoped,
+    Effect.orElseSucceed(() => null),
+  );
+
   const readDocs = (workspaceRoot: string) =>
     Effect.forEach(DOC_FILES, (name) =>
-      fileSystem.readFileString(path.join(workspaceRoot, name)).pipe(
-        Effect.map((text) => [{ name, text: text.slice(0, DOC_EXCERPT_CHARACTERS) }]),
-        Effect.orElseSucceed(() => []),
+      readExcerpt(path.join(workspaceRoot, name)).pipe(
+        Effect.map((text) => (text === null ? [] : [{ name, text }])),
       ),
     ).pipe(Effect.map((docs) => docs.flat()));
 
@@ -195,6 +224,14 @@ const make = Effect.gen(function* () {
     const known = settings.speechLearnedWords[input.projectId];
     if (known && !input.refresh) return { words: known };
     const words = yield* learnProject(input.projectId, input.names);
+    if (words.length === 0)
+      return yield* new SpeechWordLearningError({
+        reason: "failed",
+        cause: "The model chose no words.",
+      });
+    const latest = yield* settingsService.getSettings;
+    if (!resolveProjectSettings(latest, input.projectId).settings.speechLearnWords)
+      return yield* new SpeechWordLearningError({ reason: "disabled" });
     yield* settingsService.updateSettings({ speechLearnedWords: { [input.projectId]: words } });
     return { words };
   });

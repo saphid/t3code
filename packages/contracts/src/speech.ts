@@ -356,6 +356,10 @@ export const SpeechTranscriptionOptions = Schema.Struct({
   speechCustomWords: SpeechCustomWords,
   /** Recognition-only terms, such as the project name; never rewrite the transcript. */
   speechHints: Schema.optionalKey(Schema.Array(SpeechCustomWord).check(Schema.isMaxLength(8))),
+  /** Terms the text generation model learned from the project; like hints, they only steer recognition. */
+  speechLearnedWords: Schema.optionalKey(
+    Schema.Array(SpeechCustomWord).check(Schema.isMaxLength(40)),
+  ),
   speechRemoveFillerWords: Schema.Boolean,
   /** Preserve this cue for separately consented transcript cleanup. */
   speechCorrectionWord: Schema.optionalKey(SpeechCorrectionCue),
