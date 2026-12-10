@@ -101,6 +101,7 @@ vi.mock("react-native", () => ({
   AppState: { currentState: "active", addEventListener: vi.fn() },
   Platform: { OS: "ios" },
 }));
+vi.mock("../../lib/uuid", () => ({ uuidv4: () => "00000000-test" }));
 vi.mock("expo-application", () => ({ nativeBuildVersion: "42" }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3" } } }));
 vi.mock("expo-device", () => ({ osName: "iOS", osVersion: "26.5", modelName: "iPhone" }));

@@ -111,6 +111,7 @@ import {
 import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
 import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
 import { writeDeviceLog } from "./features/diagnostics/deviceLogBridge";
+import { installDeviceLogProbes } from "./features/diagnostics/deviceLogProbes";
 import { installAppUpdateChecks } from "./features/updates/app-updates";
 import { perfProbe } from "./features/development/perf-probe-hooks";
 
@@ -216,6 +217,7 @@ function handleNavigationReady(): void {
 declare const module: { readonly hot?: FoundationHotModule } | undefined;
 
 const appServiceDisposers = [
+  installDeviceLogProbes(),
   // Building the connection runtime connects every saved environment. Starting here rather than at
   // the first screen read lets the handshakes, several round trips on a slow network, overlap the
   // first render instead of following it.
