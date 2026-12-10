@@ -20730,6 +20730,21 @@
   "4cc78a4b83d91915": "Diccionario compartido",
   "52ef3fd63ce86c7e": ["Lo usan todos los que dictan en ", ["label"], "."],
   "7fe127faedc0decb": "Lo usan todos los que dictan en este entorno.",
+  "e21269dce07db59d": "No se pudieron aprender las palabras",
+  "b19c60cebe03980c": "Aprender palabras",
+  "582586d5fee3743b": "El modelo de generación de texto elige nombres del código y los documentos del proyecto, y de tus otros proyectos y entornos. Un proyecto aprende la primera vez que dictas en él.",
+  "8e123565676704d3": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " palabra aprendida"], "other": [["count"], " palabras aprendidas"] }
+    ]
+  ],
+  "a67eafb0fa009116": "Palabras aprendidas",
+  "3d3fdbc46c1a883a": "Aún no se ha aprendido nada.",
+  "979bd039cca5cae9": "Aprender ahora",
+  "ec9f1ebeeb53cda3": "Volver a aprender",
+  "3b4a7ac681fb27f2": "voz dictado diccionario inteligente aprender proyecto repositorio código nombres entornos",
   "f7f02a74c7e47854": "diccionario del proyecto",
   "d2ab60edcbe5bf62": "diccionario compartido",
   "a723a1d6aaf921e4": "No se guardó el modelo de limpieza",

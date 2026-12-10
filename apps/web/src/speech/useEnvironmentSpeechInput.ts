@@ -35,6 +35,7 @@ import { useEnvironment } from "../state/environments";
 import { useEnvironmentScope, usePreparedConnection } from "../state/session";
 import { useAppleSpeechLocales } from "./appleSpeech";
 import { preferredSpeechLanguages } from "./preferredSpeechLanguages";
+import { learnProjectWordsOnce } from "./learnProjectWords";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
 import { useAudioChoice } from "./voiceConsent";
 import {
@@ -180,6 +181,15 @@ export function useEnvironmentSpeechInput(input: HookInput) {
     input.environmentId,
     (settings) => resolveProjectSettings(settings, projectId).settings.speechProjectCustomWords,
   );
+  const learnWords = useEnvironmentSettings(
+    input.environmentId,
+    (settings) =>
+      projectId !== null && resolveProjectSettings(settings, projectId).settings.speechLearnWords,
+  );
+  const learnedWords = useEnvironmentSettings(input.environmentId, (settings) =>
+    projectId === null ? undefined : settings.speechLearnedWords[projectId],
+  );
+  const learnPrepared = canCleanUp ? originatingConnection : null;
   const [status, setStatus] = useState<{
     readonly prepared: PreparedConnection;
     readonly value: EnvironmentSpeechStatus | null;
@@ -214,10 +224,28 @@ export function useEnvironmentSpeechInput(input: HookInput) {
   const busyElsewhere = !owns && voiceInputBlocksSubmission(snapshot.state);
 
   const startRequestRef = useRef(0);
-  const latestRef = useRef({ input, clientSettings, cleanupPrepared, projectWords, session });
+  const latestRef = useRef({
+    input,
+    clientSettings,
+    cleanupPrepared,
+    projectWords,
+    learnWords,
+    learnedWords,
+    learnPrepared,
+    session,
+  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes committed props before an async completion can read them through the session
   useLayoutEffect(() => {
-    latestRef.current = { input, clientSettings, cleanupPrepared, projectWords, session };
+    latestRef.current = {
+      input,
+      clientSettings,
+      cleanupPrepared,
+      projectWords,
+      learnWords,
+      learnedWords,
+      learnPrepared,
+      session,
+    };
   });
   const mountedRef = useRef(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- abandons this editor's pending work, and a recording that cannot outlive it, on unmount or a destination change
@@ -310,6 +338,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
         environmentId: current.input.environmentId,
         projectName: current.input.projectName ?? null,
         projectWords: current.projectWords,
+        learnedWords: current.learnWords ? (current.learnedWords ?? []) : [],
         clientSettings: current.clientSettings,
         cleanup: current.input.cleanup !== false,
         cleanupPrepared: current.cleanupPrepared,
@@ -395,6 +424,18 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       return;
     }
     if (!session || voiceInputBlocksSubmission(session.state)) return;
+    const learning = latestRef.current;
+    if (
+      learning.learnWords &&
+      learning.learnedWords === undefined &&
+      learning.learnPrepared &&
+      learning.input.projectId
+    )
+      learnProjectWordsOnce(
+        learning.learnPrepared,
+        learning.input.environmentId,
+        learning.input.projectId,
+      );
     const request = ++startRequestRef.current;
     const owner = latestRef.current.input.ownerKey;
     if (onDevice) {

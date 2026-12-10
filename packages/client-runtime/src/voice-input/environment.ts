@@ -12,6 +12,7 @@ import {
 import type {
   CloudSpeechModelId,
   CloudSpeechProvider,
+  EnvironmentSpeechLearnWordsRequest,
   EnvironmentSpeechModelDownload,
   SettingsSecretValue,
   SpeechAcceleration,
@@ -337,6 +338,20 @@ export const postProcessEnvironmentTranscript = (
     timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
     run: ({ client, headers }) =>
       client.postProcess({ headers, payload: { transcript, draft, options } }),
+  });
+
+/** Has the environment's text generation model pick dictation words for a project. */
+export const learnEnvironmentSpeechWords = (
+  prepared: PreparedConnection,
+  payload: EnvironmentSpeechLearnWordsRequest,
+) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    path: (urls) => urls.learnWords(),
+    timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
+    run: ({ client, headers }) => client.learnWords({ headers, payload }),
   });
 
 export const updateEnvironmentSpeechAcceleration = (

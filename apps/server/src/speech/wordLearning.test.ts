@@ -1,0 +1,103 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { it } from "@effect/vitest";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  ProjectId,
+  type ServerSettings,
+  type ServerSettingsPatch,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { expect, vi } from "vite-plus/test";
+
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ProjectService from "../project/ProjectService.ts";
+import * as ServerSettingsService from "../serverSettings.ts";
+import * as TextGeneration from "../textGeneration/TextGeneration.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
+import * as SpeechWordLearning from "./wordLearning.ts";
+
+const projectId = ProjectId.make("project-1");
+
+const learningLayer = (settings: ServerSettings) => {
+  const writes: ServerSettingsPatch[] = [];
+  const generate = vi.fn(() =>
+    Effect.succeed({ transcription: "- T3 Code\n2. `Effect`\nT3 code\nx\nlxso2" }),
+  );
+  const layer = SpeechWordLearning.layer.pipe(
+    Layer.provide(
+      Layer.mock(ServerSettingsService.ServerSettingsService)({
+        getSettings: Effect.succeed(settings),
+        updateSettings: (patch) => {
+          writes.push(patch);
+          return Effect.succeed(settings);
+        },
+      }),
+    ),
+    Layer.provide(
+      Layer.mock(ProjectService.ProjectService)({
+        getById: () =>
+          Effect.succeedSome({
+            id: projectId,
+            title: "t3code",
+            workspaceRoot: "/nonexistent/t3code",
+            defaultModelSelection: null,
+            scripts: [],
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+            deletedAt: null,
+          }),
+        listShells: () => Effect.succeed([]),
+      }),
+    ),
+    Layer.provide(
+      Layer.mock(ServerEnvironment.ServerEnvironment)({
+        getDescriptor: Effect.succeed({ label: "lxso2" } as never),
+      }),
+    ),
+    Layer.provide(
+      Layer.mock(VcsProcess.VcsProcess)({
+        run: () =>
+          Effect.succeed({ exitCode: 0, stdout: "apps/web/src/VoiceSettingsPanel.tsx\0" } as never),
+      }),
+    ),
+    Layer.provide(
+      Layer.mock(TextGeneration.TextGeneration)({ generateTranscriptionPostProcessing: generate }),
+    ),
+    Layer.provide(NodeServices.layer),
+  );
+  return { layer, writes, generate };
+};
+
+it.effect("saves the model's terms once and reuses them until asked to relearn", () =>
+  Effect.gen(function* () {
+    const enabled = { ...DEFAULT_SERVER_SETTINGS, speechLearnWords: true };
+    const fresh = learningLayer(enabled);
+    const learned = yield* SpeechWordLearning.SpeechWordLearning.use((service) =>
+      service.learn({ projectId, names: [], refresh: false }),
+    ).pipe(Effect.provide(fresh.layer));
+    expect(learned.words.map(({ term }) => term)).toEqual(["T3 Code", "Effect", "lxso2"]);
+    expect(fresh.writes).toEqual([{ speechLearnedWords: { [projectId]: learned.words } }]);
+
+    const known = learningLayer({
+      ...enabled,
+      speechLearnedWords: { [projectId]: learned.words },
+    });
+    yield* SpeechWordLearning.SpeechWordLearning.use((service) =>
+      service.learn({ projectId, names: [], refresh: false }),
+    ).pipe(Effect.provide(known.layer));
+    expect(known.generate).not.toHaveBeenCalled();
+    expect(known.writes).toEqual([]);
+  }),
+);
+
+it.effect("refuses to learn while learning is off for the project", () =>
+  Effect.gen(function* () {
+    const off = learningLayer(DEFAULT_SERVER_SETTINGS);
+    const error = yield* SpeechWordLearning.SpeechWordLearning.use((service) =>
+      service.learn({ projectId, names: [], refresh: true }),
+    ).pipe(Effect.provide(off.layer), Effect.flip);
+    expect(error.reason).toBe("disabled");
+    expect(off.generate).not.toHaveBeenCalled();
+  }),
+);

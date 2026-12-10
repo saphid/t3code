@@ -20853,6 +20853,17 @@
   "4cc78a4b83d91915": "Dictionnaire partagé",
   "52ef3fd63ce86c7e": ["Utilisé par tous ceux qui dictent dans ", ["label"], "."],
   "7fe127faedc0decb": "Utilisé par tous ceux qui dictent dans cet environnement.",
+  "e21269dce07db59d": "Impossible d’apprendre les mots",
+  "b19c60cebe03980c": "Apprendre des mots",
+  "582586d5fee3743b": "Le modèle de génération de texte choisit des noms dans le code et la documentation du projet, ainsi que dans vos autres projets et environnements. Un projet apprend la première fois que vous y dictez.",
+  "8e123565676704d3": [
+    ["count", "plural", { "one": [["count"], " mot appris"], "other": [["count"], " mots appris"] }]
+  ],
+  "a67eafb0fa009116": "Mots appris",
+  "3d3fdbc46c1a883a": "Rien d’appris pour l’instant.",
+  "979bd039cca5cae9": "Apprendre maintenant",
+  "ec9f1ebeeb53cda3": "Réapprendre",
+  "3b4a7ac681fb27f2": "voix dictée dictionnaire intelligent apprendre projet dépôt code noms environnements",
   "f7f02a74c7e47854": "dictionnaire du projet",
   "d2ab60edcbe5bf62": "dictionnaire partagé",
   "a723a1d6aaf921e4": "Modèle de nettoyage non enregistré",

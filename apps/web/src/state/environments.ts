@@ -86,6 +86,19 @@ export function readEnvironment(environmentId: EnvironmentId): EnvironmentPresen
   return presentation ? projectEnvironmentPresentation(environmentId, presentation) : null;
 }
 
+/** Every environment's label now, for handlers that should not re-render on every change. */
+export function readEnvironmentLabels(): ReadonlyArray<{
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+}> {
+  return [...appAtomRegistry.get(environmentPresentations.presentationsAtom)].map(
+    ([environmentId, presentation]) => ({
+      environmentId,
+      label: presentation.entry.target.label,
+    }),
+  );
+}
+
 export function useEnvironment(
   environmentId: EnvironmentId | null,
 ): EnvironmentPresentation | null {

@@ -22235,6 +22235,26 @@
   "4cc78a4b83d91915": "Słownik współdzielony",
   "52ef3fd63ce86c7e": ["Używany przez wszystkich, którzy dyktują w ", ["label"], "."],
   "7fe127faedc0decb": "Używany przez wszystkich, którzy dyktują w tym środowisku.",
+  "e21269dce07db59d": "Nie udało się nauczyć słów",
+  "b19c60cebe03980c": "Ucz się słów",
+  "582586d5fee3743b": "Model generowania tekstu wybiera nazwy z kodu i dokumentacji projektu oraz z Twoich innych projektów i środowisk. Projekt uczy się, gdy pierwszy raz w nim dyktujesz.",
+  "8e123565676704d3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " wyuczone słowo"],
+        "few": [["count"], " wyuczone słowa"],
+        "many": [["count"], " wyuczonych słów"],
+        "other": [["count"], " wyuczonego słowa"]
+      }
+    ]
+  ],
+  "a67eafb0fa009116": "Wyuczone słowa",
+  "3d3fdbc46c1a883a": "Jeszcze niczego się nie nauczono.",
+  "979bd039cca5cae9": "Naucz teraz",
+  "ec9f1ebeeb53cda3": "Naucz ponownie",
+  "3b4a7ac681fb27f2": "mowa głos słownik inteligentny nauka projekt repozytorium kod nazwy środowiska",
   "f7f02a74c7e47854": "słownik projektu",
   "d2ab60edcbe5bf62": "słownik współdzielony",
   "a723a1d6aaf921e4": "Nie zapisano modelu czyszczenia",

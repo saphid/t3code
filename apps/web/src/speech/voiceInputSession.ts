@@ -49,6 +49,7 @@ export type VoiceRecordingContext = {
   readonly environmentId: EnvironmentId;
   readonly projectName: string | null;
   readonly projectWords: SpeechCustomWords;
+  readonly learnedWords: SpeechCustomWords;
   readonly clientSettings: ClientSettings;
   readonly cleanup: boolean;
   readonly cleanupPrepared: PreparedConnection | null;
@@ -150,6 +151,7 @@ export class VoiceInputSession {
         const { speechCustomWords, speechHints } = resolveSpeechVocabulary({
           personal: settings.speechCustomWords,
           project: context.projectWords,
+          learned: context.learnedWords,
           hints: [cue, context.projectName ?? ""],
         });
         recordingPreferences = {

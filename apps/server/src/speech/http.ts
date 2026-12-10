@@ -7,6 +7,8 @@ import {
   type AuthEnvironmentScope,
   EnvironmentAuthenticatedPrincipal,
   EnvironmentHttpApi,
+  type EnvironmentInternalError,
+  type EnvironmentRequestInvalidError,
   type EnvironmentSpeechModels,
   type SpeechSynthesisCatalog,
   EnvironmentVoiceBodyLimit,
@@ -31,6 +33,7 @@ import {
   requireEnvironmentScope,
 } from "../auth/http.ts";
 import * as SpeechPostProcessing from "./postProcessing.ts";
+import * as SpeechWordLearning from "./wordLearning.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
 import * as OpenRouterSignIn from "./OpenRouterSignIn.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -161,6 +164,7 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
         }),
       );
     const postProcessing = yield* SpeechPostProcessing.SpeechPostProcessing;
+    const wordLearning = yield* SpeechWordLearning.SpeechWordLearning;
     const guard = Effect.fnUntraced(function* (
       endpoint: string,
       scope: AuthEnvironmentScope = AuthOrchestrationOperateScope,
@@ -507,6 +511,35 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
               ),
             );
         }),
+      )
+      .handle(
+        "learnWords",
+        Effect.fn("environment.voice.learnWords")(function* (args) {
+          yield* guard(args.endpoint.identifier);
+          return yield* wordLearning
+            .learn(args.payload)
+            .pipe(
+              Effect.catch(
+                (
+                  error,
+                ): Effect.Effect<
+                  never,
+                  EnvironmentInternalError | EnvironmentRequestInvalidError
+                > =>
+                  error.reason === "failed"
+                    ? failEnvironmentInternal(
+                        "internal_error",
+                        error,
+                        isTextGenerationError(error.cause) ? error.cause.detail : undefined,
+                      )
+                    : failEnvironmentInvalidRequest("invalid_command"),
+              ),
+            );
+        }),
       );
   }),
-).pipe(Layer.provide(bodyLimit), Layer.provide(SpeechPostProcessing.layer));
+).pipe(
+  Layer.provide(bodyLimit),
+  Layer.provide(SpeechPostProcessing.layer),
+  Layer.provide(SpeechWordLearning.layer),
+);

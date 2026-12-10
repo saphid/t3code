@@ -16,6 +16,7 @@ import {
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import {
   AuthFilesystemReadScope,
+  AuthOrchestrationOperateScope,
   AuthSettingsWriteScope,
   CLOUD_SPEECH_LABELS,
   CloudSpeechProvider,
@@ -32,6 +33,7 @@ import {
   type VoiceShortcutMode,
 } from "@t3tools/contracts";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
+import * as Option from "effect/Option";
 import { resolveSpeechPostProcessingModelSelection } from "@t3tools/shared/serverSettings";
 import {
   cloudSpeechLanguages,
@@ -78,7 +80,12 @@ import {
   chooseTranscriptCleanup,
   useCleanupGrant,
 } from "../../speech/voiceConsent";
-import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
+import {
+  updateClientSettings,
+  useClientSettings,
+  useUpdateEnvironmentSettings,
+} from "../../hooks/useSettings";
+import { learnProjectWords } from "../../speech/learnProjectWords";
 import { runEnvironmentSpeech } from "../../speech/runEnvironmentSpeech";
 import {
   getTextGenerationModelOptionsByInstance,
@@ -86,7 +93,7 @@ import {
 } from "../../modelSelection";
 import { useTextGenerationTargets } from "../../textGenerators";
 import { useEnvironmentProviders, useEnvironments } from "../../state/environments";
-import { useEnvironmentScope } from "../../state/session";
+import { useEnvironmentScope, usePreparedConnection } from "../../state/session";
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
 import {
   useEnvironmentSpeechInput,
@@ -101,6 +108,7 @@ import { VoiceInputSetup } from "../chat/VoiceInputSetup";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
+import { Spinner } from "../ui/spinner";
 import { Input } from "../ui/input";
 import {
   Select,
@@ -132,7 +140,12 @@ import {
 import { useSearchableSetting } from "./settingsSearch";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
-import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import {
+  useScopedSettings,
+  useScopedSettingsMixed,
+  useScopedSettingsWriteAllowed,
+  useUpdateScopedSettings,
+} from "./useScopedSettings";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const OFF = "off";
@@ -525,6 +538,119 @@ function ProjectDictionaryRow() {
           onChange={(next) => updateScopedSettings({ speechProjectCustomWords: next })}
         />
       </div>
+    </SettingsRow>
+  );
+}
+
+/** The text generation model picks a project's words the first time someone dictates in it. */
+function LearnedWordsRow() {
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const scope = useOptionalSettingsScope();
+  const enabled = useScopedSettings((settings) => settings.speechLearnWords);
+  const mixed = useScopedSettingsMixed(["speechLearnWords"]);
+  const canWrite = useScopedSettingsWriteAllowed();
+  const updateScopedSettings = useUpdateScopedSettings();
+  const target = scope?.target ?? null;
+  const environmentId = target?.environmentId ?? null;
+  const projectId = target?.projectId ?? null;
+  const updateEnvironmentSettings = useUpdateEnvironmentSettings(environmentId);
+  const prepared = Option.getOrNull(usePreparedConnection(environmentId));
+  const canLearn = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const [learning, setLearning] = useState(false);
+  if (scope === null) return null;
+  const learned = projectId === null ? undefined : target?.settings.speechLearnedWords[projectId];
+  const learn = () => {
+    if (!prepared || environmentId === null || projectId === null) return;
+    setLearning(true);
+    void learnProjectWords(prepared, environmentId, projectId, true)
+      .catch((error: unknown) =>
+        toastManager.add({
+          type: "error",
+          title: gt`Could not learn words`,
+          description: thrownErrorMessage(error),
+        }),
+      )
+      .finally(() => setLearning(false));
+  };
+  return (
+    <SettingsRow
+      serverScoped
+      settingKeys={["speechLearnWords"]}
+      {...setting("speech-learn-words")}
+      title={gt`Learn words`}
+      description={gt`The text generation model picks names from the project’s code and docs, and your other projects and environments. A project learns the first time you dictate in it.`}
+      control={
+        <Switch
+          aria-label={gt`Learn words`}
+          checked={enabled && !mixed}
+          disabled={scope.connectedEnvironments.length === 0 || !canWrite}
+          onCheckedChange={(checked) => updateScopedSettings({ speechLearnWords: checked })}
+        />
+      }
+    >
+      {enabled && !mixed && projectId !== null ? (
+        <div className="mt-3 flex flex-col gap-2.5 pb-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">
+              {learned === undefined ? (
+                <T>Nothing learned yet.</T>
+              ) : (
+                gt`${plural(
+                  { count: learned.length },
+                  {
+                    one: part`${{ count: learned.length }} learned word`,
+                    other: part`${{ count: learned.length }} learned words`,
+                  },
+                )}`
+              )}
+            </span>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              className="ms-auto"
+              disabled={learning || !prepared || !canLearn}
+              onClick={learn}
+            >
+              {learning ? <Spinner /> : <RefreshCwIcon />}
+              {learned === undefined ? <T>Learn now</T> : <T>Relearn</T>}
+            </Button>
+          </div>
+          {learned && learned.length > 0 ? (
+            <ul
+              aria-label={gt`Learned words`}
+              className="flex flex-col gap-1.5 @min-[32rem]/settings-row:flex-row @min-[32rem]/settings-row:flex-wrap"
+            >
+              {learned.map(({ term }) => (
+                <li
+                  key={term}
+                  className="flex items-center gap-1 rounded-md border border-border/60 bg-muted/30 py-0.5 pl-2 pr-0.5 text-xs"
+                >
+                  <span className="font-medium">{term}</span>
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost-muted"
+                    className="ms-auto"
+                    disabled={!canWrite || learning}
+                    aria-label={gt`Remove ${{ term }}`}
+                    onClick={() =>
+                      updateEnvironmentSettings({
+                        speechLearnedWords: {
+                          [projectId]: learned.filter((entry) => entry.term !== term),
+                        },
+                      })
+                    }
+                  >
+                    <XIcon />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
     </SettingsRow>
   );
 }
@@ -1755,6 +1881,7 @@ export function VoiceSettingsPanel() {
           </div>
         </SettingsRow>
         <ProjectDictionaryRow />
+        <LearnedWordsRow />
       </SettingsSection>
 
       <SettingsSection id={setting("speech-post-processing").id} title={gt`Cleanup`}>

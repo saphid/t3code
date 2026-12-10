@@ -164,16 +164,17 @@ export function chooseSetupSpeechModel<
 const vocabularyKey = (value: string) => value.trim().normalize("NFC").toLocaleLowerCase();
 
 /**
- * Project spellings win over personal ones. Hint terms, such as the project name or the
- * correction cue, only steer recognition, so they travel apart from the dictionary.
+ * Project spellings win over personal ones, and both over learned ones. Hint terms, such as the
+ * project name or the correction cue, only steer recognition, so they travel apart from the dictionary.
  */
 export function resolveSpeechVocabulary(input: {
   readonly personal: SpeechCustomWords;
   readonly project: SpeechCustomWords;
+  readonly learned?: SpeechCustomWords;
   readonly hints?: ReadonlyArray<string>;
 }): { readonly speechCustomWords: SpeechCustomWords; readonly speechHints: string[] } {
   const seen = new Set<string>();
-  const speechCustomWords = [...input.project, ...input.personal]
+  const speechCustomWords = [...input.project, ...input.personal, ...(input.learned ?? [])]
     .flatMap(({ term, aliases }) => {
       if (seen.has(vocabularyKey(term))) return [];
       seen.add(vocabularyKey(term));

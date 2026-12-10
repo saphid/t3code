@@ -20814,6 +20814,21 @@
   "4cc78a4b83d91915": "Gemeinsames Wörterbuch",
   "52ef3fd63ce86c7e": ["Wird von allen verwendet, die in ", ["label"], " diktieren."],
   "7fe127faedc0decb": "Wird von allen verwendet, die in dieser Umgebung diktieren.",
+  "e21269dce07db59d": "Wörter konnten nicht gelernt werden",
+  "b19c60cebe03980c": "Wörter lernen",
+  "582586d5fee3743b": "Das Textgenerierungsmodell wählt Namen aus dem Code und den Dokumenten des Projekts sowie aus deinen anderen Projekten und Umgebungen. Ein Projekt lernt, wenn du zum ersten Mal darin diktierst.",
+  "8e123565676704d3": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " gelerntes Wort"], "other": [["count"], " gelernte Wörter"] }
+    ]
+  ],
+  "a67eafb0fa009116": "Gelernte Wörter",
+  "3d3fdbc46c1a883a": "Noch nichts gelernt.",
+  "979bd039cca5cae9": "Jetzt lernen",
+  "ec9f1ebeeb53cda3": "Neu lernen",
+  "3b4a7ac681fb27f2": "Sprache Stimme Wörterbuch intelligent lernen Projekt Repository Code Namen Umgebungen",
   "f7f02a74c7e47854": "Projektwörterbuch",
   "d2ab60edcbe5bf62": "gemeinsames Wörterbuch",
   "a723a1d6aaf921e4": "Bereinigungsmodell nicht gespeichert",

@@ -27,6 +27,7 @@ export {
   getEnvironmentSpeechStreamUrl,
   getSpeechModelDownloadOutcome,
   installEnvironmentSpeechModel,
+  learnEnvironmentSpeechWords,
   linkEnvironmentSpeechModels,
   postProcessEnvironmentTranscript,
   removeEnvironmentSpeechModel,

@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import { NonBlankString, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { NonBlankString, ProjectId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 export const CloudSpeechApiKey = TrimmedNonEmptyString.check(
   Schema.isMaxLength(4096),
@@ -390,6 +390,16 @@ export const EnvironmentSpeechPostProcessingRequest = Schema.Struct({
 export type EnvironmentSpeechPostProcessingRequest =
   typeof EnvironmentSpeechPostProcessingRequest.Type;
 export const EnvironmentSpeechPostProcessingResult = Schema.Struct({ text: Schema.String });
+
+export const EnvironmentSpeechLearnWordsRequest = Schema.Struct({
+  projectId: ProjectId,
+  /** Projects and environments the person uses on other connections, which this server cannot see. */
+  names: Schema.Array(Schema.String.check(Schema.isMaxLength(100))).check(Schema.isMaxLength(64)),
+  /** False keeps words this project already learned. */
+  refresh: Schema.Boolean,
+});
+export type EnvironmentSpeechLearnWordsRequest = typeof EnvironmentSpeechLearnWordsRequest.Type;
+export const EnvironmentSpeechLearnWordsResult = Schema.Struct({ words: SpeechCustomWords });
 
 export const DEFAULT_SPEECH_POST_PROCESSING_PROMPT = `Clean this speech-to-text transcript. Fix punctuation, capitalization, and obvious spelling errors. Convert spoken numbers and punctuation where appropriate. Remove hesitation sounds and filler words, except when they contribute to the speaker's meaning. For example, keep words such as "like" when they serve a purpose in the sentence, and keep repetition used for emphasis.
 

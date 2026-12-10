@@ -20759,6 +20759,21 @@
   "4cc78a4b83d91915": "Dicionário compartilhado",
   "52ef3fd63ce86c7e": ["Usado por todos que ditam em ", ["label"], "."],
   "7fe127faedc0decb": "Usado por todos que ditam neste ambiente.",
+  "e21269dce07db59d": "Não foi possível aprender as palavras",
+  "b19c60cebe03980c": "Aprender palavras",
+  "582586d5fee3743b": "O modelo de geração de texto escolhe nomes do código e da documentação do projeto, e dos seus outros projetos e ambientes. Um projeto aprende na primeira vez que você dita nele.",
+  "8e123565676704d3": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " palavra aprendida"], "other": [["count"], " palavras aprendidas"] }
+    ]
+  ],
+  "a67eafb0fa009116": "Palavras aprendidas",
+  "3d3fdbc46c1a883a": "Nada aprendido ainda.",
+  "979bd039cca5cae9": "Aprender agora",
+  "ec9f1ebeeb53cda3": "Aprender de novo",
+  "3b4a7ac681fb27f2": "voz ditado dicionário inteligente aprender projeto repositório código nomes ambientes",
   "f7f02a74c7e47854": "dicionário do projeto",
   "d2ab60edcbe5bf62": "dicionário compartilhado",
   "a723a1d6aaf921e4": "Modelo de limpeza não salvo",

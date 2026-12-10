@@ -20491,6 +20491,21 @@
   "4cc78a4b83d91915": "Shared dictionary",
   "52ef3fd63ce86c7e": ["Used by everyone who dictates in ", ["label"], "."],
   "7fe127faedc0decb": "Used by everyone who dictates on this environment.",
+  "e21269dce07db59d": "Could not learn words",
+  "b19c60cebe03980c": "Learn words",
+  "582586d5fee3743b": "The text generation model picks names from the project’s code and docs, and your other projects and environments. A project learns the first time you dictate in it.",
+  "8e123565676704d3": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " learned word"], "other": [["count"], " learned words"] }
+    ]
+  ],
+  "a67eafb0fa009116": "Learned words",
+  "3d3fdbc46c1a883a": "Nothing learned yet.",
+  "979bd039cca5cae9": "Learn now",
+  "ec9f1ebeeb53cda3": "Relearn",
+  "3b4a7ac681fb27f2": "speech voice dictionary smart learn project repository code names environments",
   "f7f02a74c7e47854": "project dictionary",
   "d2ab60edcbe5bf62": "shared dictionary",
   "a723a1d6aaf921e4": "Cleanup model not saved",

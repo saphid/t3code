@@ -20635,6 +20635,17 @@
   "4cc78a4b83d91915": "Gemensam ordlista",
   "52ef3fd63ce86c7e": ["Används av alla som dikterar i ", ["label"], "."],
   "7fe127faedc0decb": "Används av alla som dikterar i den här miljön.",
+  "e21269dce07db59d": "Det gick inte att lära in ord",
+  "b19c60cebe03980c": "Lär in ord",
+  "582586d5fee3743b": "Textgenereringsmodellen väljer namn från projektets kod och dokument och från dina andra projekt och miljöer. Ett projekt lär sig första gången du dikterar i det.",
+  "8e123565676704d3": [
+    ["count", "plural", { "one": [["count"], " inlärt ord"], "other": [["count"], " inlärda ord"] }]
+  ],
+  "a67eafb0fa009116": "Inlärda ord",
+  "3d3fdbc46c1a883a": "Inget inlärt än.",
+  "979bd039cca5cae9": "Lär in nu",
+  "ec9f1ebeeb53cda3": "Lär in igen",
+  "3b4a7ac681fb27f2": "tal röst ordlista smart lära projekt repository kod namn miljöer",
   "f7f02a74c7e47854": "projektordlistan",
   "d2ab60edcbe5bf62": "den gemensamma ordlistan",
   "a723a1d6aaf921e4": "Rensningsmodellen sparades inte",
