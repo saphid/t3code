@@ -42,10 +42,17 @@ import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { makeRawThreadShell, makeThreadShellFixture } from "../../test-fixtures";
 import { threadJumpTarget } from "../keyboard/threadKeyboardShortcuts";
 import {
+  defaultThreadSwipes,
+  editSwipeSide,
+  releasedSwipe,
+  resolveSwipeSide,
+} from "../home/thread-swipes";
+import {
   buildThreadListV2Items,
   buildThreadListV2ListItems,
   getThreadListV2OrderedSection,
   layoutThreadListV2RowMenuActions,
+  resolveThreadListV2SwipeActions,
   resolveThreadListV2RowStatus,
   resolveThreadListV2Status,
   resolveThreadListV2WokeAt,
@@ -66,6 +73,73 @@ function makeThread(
 }
 
 const NOW = "2026-06-02T00:00:00.000Z";
+
+describe("thread row swipes", () => {
+  const available = {
+    automatic: "settle",
+    settle: "settle",
+    snooze: "snooze",
+    pin: "pin",
+    archive: "archive",
+    delete: "delete",
+  };
+
+  it.each([
+    ["card", true, false, "settle"],
+    ["slim", true, false, "unsettle"],
+    ["card", true, true, "unsnooze"],
+    ["card", false, false, "archive"],
+  ] as const)(
+    "keeps the default %s action with settlement=%s, snoozed=%s",
+    (variant, settlementSupported, snoozed, expected) => {
+      const { primary, secondary } = resolveThreadListV2SwipeActions({
+        variant,
+        settlementSupported,
+        snoozed,
+        snoozeSupported: true,
+        snoozable: true,
+      });
+      const row = { ...available, automatic: primary, snooze: secondary };
+      expect(resolveSwipeSide(defaultThreadSwipes.left, row)).toEqual({
+        actions: snoozed ? [expected] : [expected, "snooze"],
+        full: expected,
+      });
+      expect(resolveSwipeSide(defaultThreadSwipes.right, row)).toEqual({ actions: [], full: null });
+    },
+  );
+
+  it("never promotes Delete when the selected action is unavailable or removed", () => {
+    const side = { first: "pin", second: "delete", full: "pin" } as const;
+    expect(resolveSwipeSide(side, { ...available, pin: null })).toEqual({
+      actions: ["delete"],
+      full: null,
+    });
+    const removed = editSwipeSide(side, "first", "none");
+    expect(resolveSwipeSide(removed, available)).toEqual({ actions: ["delete"], full: null });
+    expect(resolveSwipeSide({ ...removed, full: "pin" }, available).full).toBeNull();
+    expect(resolveSwipeSide(editSwipeSide(removed, "full", "delete"), available).full).toBe(
+      "delete",
+    );
+    expect(resolveSwipeSide({ ...side, full: "delete" }, { ...available, delete: null })).toEqual({
+      actions: ["pin"],
+      full: null,
+    });
+  });
+
+  it("collapses equivalent automatic and explicit actions without losing the full swipe", () => {
+    expect(
+      resolveSwipeSide({ first: "settle", second: "automatic", full: "automatic" }, available),
+    ).toEqual({ actions: ["settle"], full: "settle" });
+  });
+
+  it("commits only a completed gesture past its own physical threshold", () => {
+    expect(releasedSwipe(-200, false, 200, 240)).toBe("left");
+    expect(releasedSwipe(200, false, 200, 240)).toBeNull();
+    expect(releasedSwipe(240, false, 200, 240)).toBe("right");
+    expect(releasedSwipe(-300, true, 200, 240)).toBeNull();
+    expect(releasedSwipe(400, false, 200, Infinity)).toBeNull();
+  });
+});
 
 describe("layoutThreadListV2RowMenuActions", () => {
   const actions = (...ids: string[]): MenuAction[] => ids.map((id) => ({ id, title: id }));

@@ -1,4 +1,8 @@
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+import { useAtomValue } from "@effect/atom-react";
+import { Menu } from "../../components/ui/Menu";
+import { threadSwipesAtom } from "../../state/preferences";
+import { resolveSwipeSide } from "../home/thread-swipes";
 import { Button } from "../../components/ui/Button";
 import type {
   EnvironmentProject,
@@ -31,7 +35,7 @@ import { RelativeTime } from "../../components/RelativeTime";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { useServerConfigs } from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
-import { ThreadSwipeable } from "../home/thread-swipe-actions";
+import { ThreadSwipeable, type ThreadSwipeAction } from "../home/thread-swipe-actions";
 import type { ArchivedThreadGroup, ArchivedThreadSortOrder } from "./archivedThreadList";
 import { SettingsScreenContent } from "../settings/components/SettingsScreen";
 
@@ -190,6 +194,7 @@ function ArchivedThreadRow(props: {
   const { width: windowWidth } = useWindowDimensions();
   const gt = useGT();
   const cardColor = useUniwindTheme()["--color-grouped-card"];
+  const swipes = useAtomValue(threadSwipesAtom);
   const canOperateThread = useEnvironmentScope(
     props.thread.environmentId,
     AuthOrchestrationOperateScope,
@@ -250,6 +255,35 @@ function ArchivedThreadRow(props: {
   };
   if (!canOperateThread) return <View style={containerStyle}>{rowContent}</View>;
 
+  const unarchive: ThreadSwipeAction = {
+    id: "unarchive",
+    accessibilityLabel: gt`Unarchive ${{ title: props.thread.title }}`,
+    icon: "arrow.uturn.backward",
+    label: gt({ context: "verb, swipe action" })`Unarchive`,
+    onPress: props.onUnarchive,
+  };
+  const remove: ThreadSwipeAction = {
+    id: "delete",
+    accessibilityLabel: gt`Delete ${{ title: props.thread.title }}`,
+    icon: "trash",
+    label: gt({ context: "verb, swipe action that deletes a thread" })`Delete`,
+    destructive: true,
+    onPress: props.onDelete,
+  };
+  const available = {
+    automatic: unarchive,
+    archive: unarchive,
+    delete: remove,
+    pin: null,
+    settle: null,
+    snooze: null,
+  };
+  const left =
+    swipes.left.first === "automatic" &&
+    swipes.left.second === "snooze" &&
+    swipes.left.full === "automatic"
+      ? { actions: [unarchive, remove], full: null }
+      : resolveSwipeSide(swipes.left, available);
   return (
     <ThreadSwipeable
       resetKey={`${props.thread.environmentId}:${props.thread.id}`}
@@ -257,19 +291,28 @@ function ArchivedThreadRow(props: {
       backgroundColor={cardColor}
       containerStyle={containerStyle}
       fullSwipeWidth={windowWidth - 32}
-      onDelete={props.onDelete}
+      left={left}
+      right={resolveSwipeSide(swipes.right, available)}
       onSwipeableClose={props.onSwipeableClose}
       onSwipeableWillOpen={props.onSwipeableWillOpen}
-      primaryAction={{
-        accessibilityLabel: gt`Unarchive ${{ title: props.thread.title }}`,
-        icon: "arrow.uturn.backward",
-        label: gt({ context: "verb, swipe action" })`Unarchive`,
-        onPress: props.onUnarchive,
-      }}
       simultaneousWith={props.simultaneousSwipeGesture}
-      threadTitle={props.thread.title}
     >
-      {() => rowContent}
+      {(close) => (
+        <Menu
+          shouldOpenOnLongPress
+          actions={[
+            { id: unarchive.id, title: unarchive.label },
+            { id: remove.id, title: remove.label, attributes: { destructive: true } },
+          ]}
+          onPressAction={({ nativeEvent }) => {
+            close();
+            if (nativeEvent.event === unarchive.id) props.onUnarchive();
+            if (nativeEvent.event === remove.id) props.onDelete();
+          }}
+        >
+          {rowContent}
+        </Menu>
+      )}
     </ThreadSwipeable>
   );
 }

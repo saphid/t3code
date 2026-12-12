@@ -51,6 +51,8 @@ import { resolveThreadProviderInstance } from "../threads/thread-provider-instan
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { ThreadRowLayoutLanes } from "./ThreadRowLayoutLanes";
+import { ThreadSwipeSettings } from "./ThreadSwipeSettings";
+import { defaultThreadSwipes } from "../home/thread-swipes";
 
 const SAMPLE_ENVIRONMENT_ID = EnvironmentId.make("thread-rows-sample");
 const SAMPLE_NOW = Date.parse("2026-01-02T12:00:00Z");
@@ -467,6 +469,12 @@ export function SettingsThreadRowsRouteScreen() {
             }}
           />
         </View>
+        <ThreadSwipeSettings
+          value={
+            ready ? (preferences.value.threadSwipes ?? defaultThreadSwipes) : defaultThreadSwipes
+          }
+          disabled={!ready}
+        />
       </ScreenScrollView>
       {formToken?.form ? (
         <ItemFormSheet
