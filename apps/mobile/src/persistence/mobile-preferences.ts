@@ -32,6 +32,7 @@ import type { MobileFontId, MobileMonoFontId } from "../lib/fontFamilies";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
 import type { FollowUpBehavior } from "../lib/followUpBehavior";
 import type { ReviewDefaultSection } from "../features/review/reviewModel";
+import { ThreadSwipes } from "../features/home/thread-swipes";
 import { isMicrophoneKind, type MicrophoneEntry } from "../lib/microphonePriority";
 import { MOBILE_THEME_IDS, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
 import * as MobileDatabase from "./mobile-database";
@@ -121,6 +122,7 @@ const PullRequestActivityVisibility = Schema.Struct({
 export type PullRequestActivityVisibility = typeof PullRequestActivityVisibility.Type;
 
 const isThreadListFilters = Schema.is(ThreadListFilters);
+const isThreadSwipes = Schema.is(ThreadSwipes);
 const isPullRequestActivityVisibility = Schema.is(PullRequestActivityVisibility);
 const isWorkspaceSelections = Schema.is(WorkspaceSelections);
 const isPullRequestListPreferences = Schema.is(PullRequestListPreferences);
@@ -182,6 +184,7 @@ export interface Preferences {
   readonly toolCallVisibility?: ToolCallVisibility;
   /** Thread list card layout, stored like the web client's `sidebarRowLayout`. */
   readonly threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
+  readonly threadSwipes?: ThreadSwipes;
   readonly workingShelfEnabled?: boolean;
   readonly boringSidebarEnabled?: boolean;
   /** The kind of question the Workflows tab's Needs you list was last narrowed to. */
@@ -290,6 +293,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     projectGroupingMode?: SidebarProjectGroupingMode;
     toolCallVisibility?: ToolCallVisibility;
     threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
+    threadSwipes?: ThreadSwipes;
     workingShelfEnabled?: boolean;
     boringSidebarEnabled?: boolean;
     workflowQuestionKind?: string;
@@ -469,6 +473,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (isToolCallVisibility(parsed.toolCallVisibility)) {
     preferences.toolCallVisibility = parsed.toolCallVisibility;
   }
+  if (isThreadSwipes(parsed.threadSwipes)) preferences.threadSwipes = parsed.threadSwipes;
   if (typeof parsed.threadRowLayout === "object" && parsed.threadRowLayout !== null) {
     preferences.threadRowLayout = Object.fromEntries(
       Object.entries(parsed.threadRowLayout).flatMap(([line, ids]) =>

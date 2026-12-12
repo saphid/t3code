@@ -102,11 +102,44 @@ vi.mock("react-native", () => ({
 }));
 
 import { loadPreferences, savePreferencesPatch } from "../persistence/imperative";
+import { defaultThreadSwipes } from "../features/home/thread-swipes";
 
 describe("mobile connection storage", () => {
   beforeEach(() => {
     mocks.clear();
     vi.clearAllMocks();
+  });
+
+  it("persists both swipe directions and resets them without touching other preferences", async () => {
+    const threadSwipes = {
+      left: { first: "pin", second: "delete", full: "none" },
+      right: { first: "archive", second: "none", full: "archive" },
+    } as const;
+    await savePreferencesPatch({ threadSwipes });
+    await savePreferencesPatch({ baseFontSize: 19 });
+    expect(await loadPreferences()).toEqual({ threadSwipes, baseFontSize: 19 });
+    await savePreferencesPatch({ threadSwipes: defaultThreadSwipes });
+    expect(await loadPreferences()).toEqual({
+      threadSwipes: defaultThreadSwipes,
+      baseFontSize: 19,
+    });
+  });
+
+  it.each([
+    { first: "unknown", second: "delete", full: "delete" },
+    { first: "pin", second: "none", full: "delete" },
+  ])("drops malformed swipe choices without losing unrelated settings: %o", async (left) => {
+    mocks.setPreferencesJson(
+      JSON.stringify({
+        threadSwipes: {
+          ...defaultThreadSwipes,
+          left,
+        },
+        baseFontSize: 18,
+      }),
+      10,
+    );
+    expect(await loadPreferences()).toEqual({ baseFontSize: 18 });
   });
 
   it("persists tab order locally and retains it when another preference changes", async () => {

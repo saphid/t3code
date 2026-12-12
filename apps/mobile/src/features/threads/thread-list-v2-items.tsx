@@ -15,6 +15,7 @@ import {
 import { RowPressable } from "../../components/ui/RowPressable";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { threadSwipesAtom } from "../../state/preferences";
 import { threadArrangementOpenAtom } from "../../state/thread-order";
 import { staleThreadRowEnvironmentIdsAtom, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -88,7 +89,8 @@ import {
 } from "../../state/thread-pr-presentation";
 import { useThreadPr } from "../../state/use-thread-pr";
 import { useSwipeRowDormant } from "../home/swipe-row-activation";
-import { ThreadSwipeable } from "../home/thread-swipe-actions";
+import { ThreadSwipeable, type ThreadSwipeAction } from "../home/thread-swipe-actions";
+import { resolveSwipeSide } from "../home/thread-swipes";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
 import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
@@ -828,6 +830,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   );
   const deleteAction = useMemo(
     () => ({
+      id: "discard",
       accessibilityLabel: isDraft
         ? gt`Discard ${{ title: pendingTask.title }}`
         : gt`Delete ${{ title: pendingTask.title }}`,
@@ -1013,17 +1016,13 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
         backgroundColor={rowAppearance.swipeBackgroundColor}
         containerStyle={rowAppearance.swipeContainerStyle}
         enableTrackpadSwipe
-        fullSwipeAction="primary"
+        left={{ actions: [deleteAction], full: deleteAction }}
         fullSwipeWidth={props.fullSwipeWidth ?? windowWidth - 32}
         listAnimatesLayout
-        onDelete={handleDelete}
         onSwipeableClose={props.onSwipeableClose}
         onSwipeableWillOpen={props.onSwipeableWillOpen}
-        primaryAction={deleteAction}
-        secondaryAction={null}
         resetKey={pendingTask.key}
         simultaneousWith={props.simultaneousSwipeGesture}
-        threadTitle={pendingTask.title}
       >
         {() => (
           <Menu
@@ -1762,77 +1761,103 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       props.snoozePresets,
     ],
   );
-  const primaryAction = useMemo(() => {
-    if (swipeActions.primary === "archive") {
-      return {
-        accessibilityLabel: gt`Archive ${{ title: thread.title }}`,
-        icon: "archivebox" as const,
-        label: gt({ context: "verb, thread action" })`Archive`,
-        swipeHint: gt`Opens the thread. Swipe left to archive.`,
-        swipeSnoozeHint: gt`Opens the thread. Swipe left for archive and snooze actions.`,
-        onPress: handleArchive,
-      };
-    }
-    if (swipeActions.primary === "unsnooze") {
-      return {
-        accessibilityLabel: gt`Wake ${{ title: thread.title }} now`,
-        icon: "clock" as const,
-        label: gt({ context: "verb, thread action" })`Wake`,
-        swipeHint: gt`Opens the thread. Swipe left to wake.`,
-        swipeSnoozeHint: gt`Opens the thread. Swipe left for wake and snooze actions.`,
-        onPress: handleUnsnooze,
-      };
-    }
-    return swipeActions.primary === "unsettle"
+  const swipes = useAtomValue(threadSwipesAtom);
+  const canSwipe = canOperateThread || triageOnly;
+  const archive: ThreadSwipeAction | null =
+    canOperateThread && threadCanArchive(thread.runtime)
       ? {
-          accessibilityLabel: gt`Un-settle ${{ title: thread.title }}`,
-          icon: "arrow.uturn.backward" as const,
-          label: gt({ context: "verb, thread action" })`Un-settle`,
-          swipeHint: gt`Opens the thread. Swipe left to un-settle.`,
-          swipeSnoozeHint: gt`Opens the thread. Swipe left for un-settle and snooze actions.`,
-          onPress: handleUnsettle,
+          id: "archive",
+          accessibilityLabel: gt`Archive ${{ title: thread.title }}`,
+          icon: "archivebox",
+          label: gt({ context: "verb, thread action" })`Archive`,
+          onPress: handleArchive,
         }
-      : {
-          accessibilityLabel: gt`Settle ${{ title: thread.title }}`,
-          icon: "checkmark" as const,
-          label: gt({ context: "verb, thread action" })`Settle`,
-          swipeHint: gt`Opens the thread. Swipe left to settle.`,
-          swipeSnoozeHint: gt`Opens the thread. Swipe left for settle and snooze actions.`,
-          onPress: handleSettle,
-        };
-  }, [
-    gt,
-    handleArchive,
-    handleSettle,
-    handleUnsettle,
-    handleUnsnooze,
-    swipeActions.primary,
-    thread.title,
-  ]);
-  const secondaryAction = useMemo(
-    () =>
-      swipeActions.secondary === "snooze"
+      : null;
+  const primary: ThreadSwipeAction | null = !canSwipe
+    ? null
+    : swipeActions.primary === "archive"
+      ? archive
+      : swipeActions.primary === "unsnooze"
         ? {
+            id: "unsnooze",
+            accessibilityLabel: gt`Wake ${{ title: thread.title }} now`,
+            icon: "clock",
+            label: gt({ context: "verb, thread action" })`Wake`,
+            onPress: handleUnsnooze,
+          }
+        : swipeActions.primary === "unsettle"
+          ? {
+              id: "unsettle",
+              accessibilityLabel: gt`Un-settle ${{ title: thread.title }}`,
+              icon: "arrow.uturn.backward",
+              label: gt({ context: "verb, thread action" })`Un-settle`,
+              onPress: handleUnsettle,
+            }
+          : {
+              id: "settle",
+              accessibilityLabel: gt`Settle ${{ title: thread.title }}`,
+              icon: "checkmark",
+              label: gt({ context: "verb, thread action" })`Settle`,
+              onPress: handleSettle,
+            };
+  const pinned = thread.pinnedAt != null;
+  const available = {
+    automatic: primary,
+    settle: props.settlementSupported && !snoozedRow ? primary : null,
+    archive,
+    pin:
+      canOperateThread && props.pinningSupported && !snoozedRow
+        ? {
+            id: pinned ? "unpin" : "pin",
+            accessibilityLabel: pinned
+              ? gt`Unpin ${{ title: thread.title }}`
+              : gt`Pin ${{ title: thread.title }}`,
+            icon: pinned ? "pin.slash" : "pin",
+            label: pinned
+              ? gt({ context: "verb, thread action" })`Unpin`
+              : gt({ context: "verb, thread action" })`Pin`,
+            onPress: pinned ? handleUnpin : handlePin,
+          }
+        : null,
+    delete: canOperateThread
+      ? {
+          id: "delete",
+          accessibilityLabel: gt`Delete ${{ title: thread.title }}`,
+          icon: "trash",
+          label: gt({ context: "verb, swipe action that deletes a thread" })`Delete`,
+          destructive: true,
+          onPress: handleDelete,
+        }
+      : null,
+    snooze:
+      canSwipe && swipeActions.secondary === "snooze"
+        ? {
+            id: "snooze",
             accessibilityLabel: gt`Choose when to snooze ${{ title: thread.title }}`,
-            icon: "clock" as const,
+            icon: "clock",
             label: gt({ context: "verb, thread action" })`Snooze`,
             menu: {
               actions: snoozePresetActions,
               onPressAction: handleMenuAction,
               title: gt`Snooze until`,
             },
-            onPress: () => undefined,
+            onPress: () => setCustomSnoozeOpen(true),
           }
         : null,
-    [gt, handleMenuAction, snoozePresetActions, swipeActions.secondary, thread.title],
-  );
-  const canSwipe =
-    canOperateThread || (triageOnly && TRIAGE_MENU_ACTION_IDS.has(swipeActions.primary));
-  const swipeAccessibilityHint = !canSwipe
-    ? gt`Opens the thread`
-    : secondaryAction === null
-      ? primaryAction.swipeHint
-      : primaryAction.swipeSnoozeHint;
+  } satisfies Record<string, ThreadSwipeAction | null>;
+  const left = resolveSwipeSide<ThreadSwipeAction>(swipes.left, available);
+  const right = resolveSwipeSide<ThreadSwipeAction>(swipes.right, available);
+  const swipeAccessibilityHint = [
+    gt`Opens the thread`,
+    left.actions.length
+      ? gt`Swipe left: ${{ actions: left.actions.map((action) => action.label).join(", ") }}`
+      : null,
+    right.actions.length
+      ? gt`Swipe right: ${{ actions: right.actions.map((action) => action.label).join(", ") }}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(". ");
 
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
   const rowItemContent: ThreadRowItemContent = {
@@ -2313,17 +2338,14 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         compactActions={variant !== "card"}
         containerStyle={rowAppearance.swipeContainerStyle}
         enableTrackpadSwipe
-        fullSwipeAction="primary"
+        left={left}
+        right={right}
         fullSwipeWidth={props.fullSwipeWidth ?? windowWidth - 32}
         listAnimatesLayout
-        onDelete={handleDelete}
         onSwipeableClose={props.onSwipeableClose}
         onSwipeableWillOpen={props.onSwipeableWillOpen}
-        primaryAction={primaryAction}
-        secondaryAction={secondaryAction}
         resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}:${thread.pinnedAt}`}
         simultaneousWith={props.simultaneousSwipeGesture}
-        threadTitle={thread.title}
       >
         {(close) => (
           <Menu

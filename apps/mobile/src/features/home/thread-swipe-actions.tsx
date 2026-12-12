@@ -1,5 +1,4 @@
-import { msg, useMessages } from "gt-react-native";
-
+import { releasedSwipe } from "./thread-swipes";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import type { MenuAction } from "@react-native-menu/menu";
@@ -45,7 +44,6 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import type { MessageResolver } from "../../i18n/messages";
 import { setListScrolling } from "../../lib/list-scroll-activity";
 import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { SwipeRowActivationContext, type SwipeRowActivation } from "./swipe-row-activation";
@@ -69,7 +67,8 @@ const THREAD_SWIPE_SPRING = {
   stiffness: 330,
 };
 
-interface ThreadSwipeAction {
+export interface ThreadSwipeAction {
+  readonly id: string;
   readonly accessibilityLabel: string;
   readonly icon: ComponentProps<typeof SymbolView>["name"];
   readonly label: string;
@@ -82,12 +81,15 @@ interface ThreadSwipeAction {
   readonly onPress: () => void;
 }
 
-interface ThreadSwipeSecondaryAction extends ThreadSwipeAction {
-  readonly tone: "primary" | "secondary" | "danger";
+interface SwipeSide {
+  readonly actions: readonly ThreadSwipeAction[];
+  readonly full: ThreadSwipeAction | null;
 }
 
-function swipeActionsWidth(hasSecondaryAction: boolean) {
-  return hasSecondaryAction ? THREAD_SWIPE_ACTIONS_WIDTH : ACTION_ITEM_WIDTH;
+function fullThreshold(side: SwipeSide, width: number) {
+  return side.full === null
+    ? Infinity
+    : Math.max(side.actions.length * ACTION_ITEM_WIDTH + 44, width * 0.58);
 }
 
 function fullActionStackHeight(labelLineHeight: number, fontScale: number) {
@@ -96,47 +98,6 @@ function fullActionStackHeight(labelLineHeight: number, fontScale: number) {
   return (
     ACTION_CIRCLE_SIZE + ACTION_LABEL_OFFSET * 2 + Math.max(ACTION_LABEL_MIN_HEIGHT, labelHeight)
   );
-}
-
-function resolveSecondaryAction(input: {
-  readonly close: () => void;
-  readonly onDelete: () => void;
-  readonly secondaryAction: ThreadSwipeAction | null | undefined;
-  readonly threadTitle: string;
-  readonly resolve: MessageResolver;
-}): ThreadSwipeSecondaryAction | null {
-  if (input.secondaryAction === null) return null;
-  if (input.secondaryAction === undefined) {
-    return {
-      accessibilityLabel: input.resolve(msg`Delete ${{ title: input.threadTitle }}`),
-      tone: "danger",
-      icon: "trash",
-      label: input.resolve(msg({ context: "verb, swipe action that deletes a thread" })`Delete`),
-      onPress: () => {
-        input.close();
-        input.onDelete();
-      },
-    };
-  }
-  const action = input.secondaryAction;
-  return {
-    ...action,
-    tone: "secondary",
-    menu:
-      action.menu === undefined
-        ? undefined
-        : {
-            ...action.menu,
-            onPressAction: (event) => {
-              input.close();
-              action.menu?.onPressAction(event);
-            },
-          },
-    onPress: () => {
-      input.close();
-      action.onPress();
-    },
-  };
 }
 
 /** Keep the scroll gate in context so scroll start cannot re-render every row and its subscriptions. */
@@ -268,34 +229,27 @@ interface ThreadSwipeableProps {
   readonly containerStyle?: StyleProp<ViewStyle>;
   readonly enabled?: boolean;
   readonly enableTrackpadSwipe?: boolean;
-  /** Omitted uses Delete only with the built-in Delete secondary action; otherwise it uses primary. */
-  readonly fullSwipeAction?: "delete" | "primary";
+  readonly left: SwipeSide;
+  readonly right?: SwipeSide;
   readonly fullSwipeWidth: number;
   /** The list animates item layout; collapse in one step so its transition moves siblings once. */
   readonly listAnimatesLayout?: boolean;
-  readonly onDelete: () => void;
   readonly onSwipeableClose?: (methods: SwipeableMethods) => void;
   readonly onSwipeableWillOpen?: (methods: SwipeableMethods) => void;
-  readonly primaryAction: ThreadSwipeAction;
   readonly threadKey: string;
-  /** Omitted defaults to Delete; null removes it so gated Snooze cannot fall back to Delete. */
-  readonly secondaryAction?: ThreadSwipeAction | null;
   readonly resetKey?: string;
   readonly dormant?: boolean;
   readonly simultaneousWith?: ComponentProps<typeof ReanimatedSwipeable>["simultaneousWith"];
-  readonly threadTitle: string;
 }
 
+const EMPTY_SIDE: SwipeSide = { actions: [], full: null };
 const COLLAPSED_ROW_STYLE = { height: 0, overflow: "hidden" } as const;
 
 export function ThreadSwipeable(props: ThreadSwipeableProps) {
-  const m = useMessages();
   const swipeableRef = useRef<SwipeableMethods | null>(null);
-  const hasSecondaryAction = props.secondaryAction !== null;
-  const actionsWidth = swipeActionsWidth(hasSecondaryAction);
-  const fullSwipeThreshold = Math.max(actionsWidth + 44, props.fullSwipeWidth * 0.58);
-  const fullSwipeAction =
-    props.fullSwipeAction ?? (props.secondaryAction === undefined ? "delete" : "primary");
+  const { left, right = EMPTY_SIDE } = props;
+  const leftThreshold = fullThreshold(left, props.fullSwipeWidth);
+  const rightThreshold = fullThreshold(right, props.fullSwipeWidth);
   const close = useCallback(() => swipeableRef.current?.close(), []);
   const gateEnabled = !props.dormant && use(SwipeableScrollGateContext);
   const mountedRef = useRef(true);
@@ -303,9 +257,12 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
   const pendingDismissRef = useRef<{ id: number; resolve: () => void } | null>(null);
   const dismissalIdRef = useRef(0);
   const activeTranslationRef = useRef<SharedValue<number> | null>(null);
+  const swipeKey = [left, right]
+    .map((side) => [side.full?.id, ...side.actions.map((action) => action.id)].join(":"))
+    .join("/");
   const content = useMemo(
-    () => ({ resetKey: props.resetKey, threadKey: props.threadKey }),
-    [props.resetKey, props.threadKey],
+    () => ({ resetKey: props.resetKey, threadKey: props.threadKey, swipeKey }),
+    [props.resetKey, props.threadKey, swipeKey],
   );
   const contentRef = useRef(content);
   const [actionsFor, setActionsFor] = useState<typeof content | null>(null);
@@ -317,8 +274,6 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
   const collapse = useSharedValue(0);
   const fallbackTranslation = useSharedValue(0);
   const actionOpacity = useSharedValue(1);
-  const primaryAction = props.primaryAction;
-  const onDelete = props.onDelete;
   const onSwipeableClose = props.onSwipeableClose;
   const listAnimatesLayout = props.listAnimatesLayout === true;
 
@@ -397,20 +352,26 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
       };
       actionOpacity.set(withTiming(0, timing));
       translation.set(
-        withTiming(Math.min(translation.value, -rowWidth.value), timing, (finished) => {
-          if (!finished) return;
-          // LegendList re-measures rows only on React commits, so a UI-thread height animation
-          // reaches it in late jumps. Collapse through React and let its transition move rows.
-          if (listAnimatesLayout) {
-            runOnJS(collapseInList)(id);
-            return;
-          }
-          collapse.set(
-            withTiming(1, { ...timing, duration: 180 }, (collapsed) => {
-              if (collapsed) runOnJS(finishDismiss)(id);
-            }),
-          );
-        }),
+        withTiming(
+          translation.value > 0
+            ? Math.max(translation.value, rowWidth.value)
+            : Math.min(translation.value, -rowWidth.value),
+          timing,
+          (finished) => {
+            if (!finished) return;
+            // LegendList re-measures rows only on React commits, so a UI-thread height animation
+            // reaches it in late jumps. Collapse through React and let its transition move rows.
+            if (listAnimatesLayout) {
+              runOnJS(collapseInList)(id);
+              return;
+            }
+            collapse.set(
+              withTiming(1, { ...timing, duration: 180 }, (collapsed) => {
+                if (collapsed) runOnJS(finishDismiss)(id);
+              }),
+            );
+          },
+        ),
       );
     },
     [
@@ -455,31 +416,31 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
     overflow: "hidden",
     transform: [{ translateX: fallbackTranslation.value }],
   }));
-  const commitPrimaryAction = useCallback(() => {
-    if (!mountedRef.current || contentRef.current !== content) return;
-    primaryAction.onPress();
-    if (!pendingDismissRef.current) swipeableRef.current?.close();
-  }, [content, primaryAction]);
-  // RNGH lifecycle events call the latest handler, so commit from this release.
-  const commitFullSwipe = useCallback(() => {
-    if (!mountedRef.current || contentRef.current !== content) return;
-    if (fullSwipeAction === "primary") commitPrimaryAction();
-    else {
-      swipeableRef.current?.close();
-      onDelete();
-    }
-  }, [commitPrimaryAction, content, fullSwipeAction, onDelete]);
+  const commitAction = useCallback(
+    (action: ThreadSwipeAction | null) => {
+      if (!action || !mountedRef.current || contentRef.current !== content || dismissalRef.current)
+        return;
+      action.onPress();
+      if (!pendingDismissRef.current) swipeableRef.current?.close();
+    },
+    [content],
+  );
+  const commitFullSwipe = useCallback(
+    (direction: "left" | "right") => {
+      commitAction(direction === "left" ? left.full : right.full);
+    },
+    [commitAction, left.full, right.full],
+  );
   const handleRelease = useCallback(
     (translation: SharedValue<number>, canceled: boolean) => {
       "worklet";
       if (dismissing.value) return true;
-      if (!canceled && -translation.value >= fullSwipeThreshold) {
-        runOnJS(commitFullSwipe)();
-        return true;
-      }
-      return false;
+      const direction = releasedSwipe(translation.value, canceled, leftThreshold, rightThreshold);
+      if (direction === null) return false;
+      runOnJS(commitFullSwipe)(direction);
+      return true;
     },
-    [commitFullSwipe, dismissing, fullSwipeThreshold],
+    [commitFullSwipe, dismissing, leftThreshold, rightThreshold],
   );
   const handleFullSwipeArmedChange = useCallback(
     (armed: boolean) => {
@@ -519,48 +480,35 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
   const compactActions =
     props.compactActions === true ||
     (measuredRowHeight > 0 && measuredRowHeight < fullActionsHeight);
-  const { secondaryAction, threadTitle } = props;
-  const actionSlotStyle = useMemo(
-    () => ({ width: actionsWidth, height: "100%" as const }),
-    [actionsWidth],
-  );
-  const renderRightActions = (
-    _progress: SharedValue<number>,
-    translation: SharedValue<number>,
-    methods: SwipeableMethods,
-  ) => {
-    if (dormant) return null;
-    // RNGH measures the slot when the pan activates, before JS receives the start-drag event.
-    return (
-      <View style={actionSlotStyle}>
-        {actionsFor === content && (
-          <SwipeActionSlot
-            actionOpacity={actionOpacity}
-            activeTranslationRef={activeTranslationRef}
-            translation={translation}
-          >
-            <ThreadSwipeActions
-              backgroundColor={backgroundColor}
-              compact={compactActions}
-              rowHeight={measuredRowHeight}
-              fullSwipeAction={fullSwipeAction}
-              fullSwipeThreshold={fullSwipeThreshold}
-              onFullSwipeArmedChange={handleFullSwipeArmedChange}
-              primaryAction={{ ...primaryAction, onPress: commitPrimaryAction }}
-              secondaryAction={resolveSecondaryAction({
-                close: () => methods.close(),
-                onDelete,
-                secondaryAction,
-                threadTitle,
-                resolve: m,
-              })}
+  const renderActions =
+    (side: SwipeSide, sign: -1 | 1, threshold: number) =>
+    (_progress: SharedValue<number>, translation: SharedValue<number>) => {
+      if (dormant) return null;
+      return (
+        <View style={{ width: side.actions.length * ACTION_ITEM_WIDTH, height: "100%" }}>
+          {actionsFor === content && (
+            <SwipeActionSlot
+              actionOpacity={actionOpacity}
+              activeTranslationRef={activeTranslationRef}
               translation={translation}
-            />
-          </SwipeActionSlot>
-        )}
-      </View>
-    );
-  };
+            >
+              <ThreadSwipeActions
+                backgroundColor={backgroundColor}
+                compact={compactActions}
+                rowHeight={measuredRowHeight}
+                side={side}
+                sign={sign}
+                fullSwipeThreshold={threshold}
+                onFullSwipeArmedChange={handleFullSwipeArmedChange}
+                onPress={commitAction}
+                close={close}
+                translation={translation}
+              />
+            </SwipeActionSlot>
+          )}
+        </View>
+      );
+    };
   const childrenContainerStyle = useMemo(() => ({ backgroundColor }), [backgroundColor]);
   const swipeableContainerStyle = useMemo(
     () => [{ backgroundColor }, containerStyle],
@@ -577,7 +525,12 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
             childrenContainerStyle={childrenContainerStyle}
             containerStyle={swipeableContainerStyle}
             dragOffsetFromRight={-8}
-            enabled={gateEnabled && !isDismissing && props.enabled !== false}
+            enabled={
+              gateEnabled &&
+              !isDismissing &&
+              props.enabled !== false &&
+              (left.actions.length > 0 || right.actions.length > 0)
+            }
             enableTrackpadTwoFingerGesture={props.enableTrackpadSwipe ?? true}
             // Reject vertical pans via patched RNGH failOffsetY; simultaneous trackpad scrolls otherwise open rows on horizontal drift.
             failOffsetY={FAIL_OFFSET_Y}
@@ -587,9 +540,16 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
             onSwipeableOpenStartDrag={handleWillOpen}
             onSwipeableWillOpen={handleWillOpen}
             overshootFriction={1}
-            overshootRight
-            renderRightActions={renderRightActions}
-            rightThreshold={actionsWidth * 0.42}
+            overshootRight={left.full !== null}
+            overshootLeft={right.full !== null}
+            renderRightActions={
+              left.actions.length ? renderActions(left, -1, leftThreshold) : undefined
+            }
+            renderLeftActions={
+              right.actions.length ? renderActions(right, 1, rightThreshold) : undefined
+            }
+            rightThreshold={left.actions.length * ACTION_ITEM_WIDTH * 0.42}
+            leftThreshold={right.actions.length * ACTION_ITEM_WIDTH * 0.42}
             // Only iPad trackpad pans need rows to swipe while the list scrolls; on Android touch it
             // lets a diagonal swipe scroll the list, which the scroll gate turns into a closed row.
             simultaneousWith={Platform.OS === "ios" ? props.simultaneousWith : undefined}
@@ -646,6 +606,7 @@ function SwipeActionButton(props: {
   readonly rowHeight: number;
   /** A trailing action slides left under the stretching action's pill on a full swipe. */
   readonly slidesUnderStretch: boolean;
+  readonly sign: -1 | 1;
   readonly stretchesOnFullSwipe: boolean;
   readonly translation: SharedValue<number>;
 }) {
@@ -654,6 +615,7 @@ function SwipeActionButton(props: {
     entryRange: [entryRangeStart, entryRangeEnd],
     fullSwipeThreshold,
     slidesUnderStretch,
+    sign,
     stretchesOnFullSwipe,
     translation,
   } = props;
@@ -675,7 +637,7 @@ function SwipeActionButton(props: {
         : labelLineHeight,
   };
   const actionStyle = useAnimatedStyle(() => {
-    const reveal = Math.max(-translation.value, 0);
+    const reveal = Math.max(sign * translation.value, 0);
     const entryProgress = interpolate(
       reveal,
       [entryRangeStart, entryRangeEnd],
@@ -683,35 +645,35 @@ function SwipeActionButton(props: {
       Extrapolation.CLAMP,
     );
     const stretch = Math.max(reveal - actionsWidth, 0);
-    const fullSwipeProgress = interpolate(
-      reveal,
-      [actionsWidth, fullSwipeThreshold + 20],
-      [0, 1],
-      Extrapolation.CLAMP,
-    );
+    const fullSwipeProgress =
+      fullSwipeThreshold === Infinity
+        ? 0
+        : interpolate(reveal, [actionsWidth, fullSwipeThreshold + 20], [0, 1], Extrapolation.CLAMP);
 
     return {
       opacity: stretchesOnFullSwipe ? entryProgress : entryProgress * (1 - fullSwipeProgress),
       transform: [
         {
           translateX:
-            interpolate(entryProgress, [0, 1], [22, 0]) - (stretchesOnFullSwipe ? 0 : stretch),
+            sign *
+            ((stretchesOnFullSwipe ? 0 : stretch) - interpolate(entryProgress, [0, 1], [22, 0])),
         },
         { scale: interpolate(entryProgress, [0, 1], [0.78, 1]) },
       ],
     };
   });
   const circleStyle = useAnimatedStyle(() => {
-    const reveal = Math.max(-translation.value, 0);
+    const reveal = Math.max(sign * translation.value, 0);
     const stretch = stretchesOnFullSwipe ? Math.max(reveal - actionsWidth, 0) : 0;
 
     return {
-      transform: [{ translateX: -stretch }],
+      transform: [{ translateX: sign === 1 ? 0 : -stretch }],
       width: circleSize + stretch,
     };
   });
   const iconStyle = useAnimatedStyle(() => {
-    const reveal = Math.max(-translation.value, 0);
+    const reveal = Math.max(sign * translation.value, 0);
+    if (!stretchesOnFullSwipe) return { transform: [{ translateX: 0 }] };
     const stretch = stretchesOnFullSwipe ? Math.max(reveal - actionsWidth, 0) : 0;
     const armedProgress = interpolate(
       reveal,
@@ -721,11 +683,11 @@ function SwipeActionButton(props: {
     );
 
     return {
-      transform: [{ translateX: -stretch * (0.5 + armedProgress * 0.5) }],
+      transform: [{ translateX: sign * stretch * (0.5 + armedProgress * 0.5) }],
     };
   });
   const labelStyle = useAnimatedStyle(() => {
-    const reveal = Math.max(-translation.value, 0);
+    const reveal = Math.max(sign * translation.value, 0);
     const stretch = Math.max(reveal - actionsWidth, 0);
     if (!stretchesOnFullSwipe) {
       // The pill covers this action's circle but not its label, so hide the label before its
@@ -744,7 +706,7 @@ function SwipeActionButton(props: {
         [1, 0],
         Extrapolation.CLAMP,
       ),
-      transform: [{ translateX: -stretch * 0.5 }],
+      transform: [{ translateX: sign * stretch * 0.5 }],
     };
   });
 
@@ -864,73 +826,66 @@ function SwipeActionButton(props: {
 function ThreadSwipeActions(props: {
   readonly backgroundColor: ColorValue;
   readonly compact: boolean;
-  readonly fullSwipeAction?: "delete" | "primary";
+  readonly side: SwipeSide;
+  readonly sign: -1 | 1;
   readonly fullSwipeThreshold: number;
   readonly onFullSwipeArmedChange: (armed: boolean) => void;
-  readonly primaryAction: ThreadSwipeAction;
+  readonly onPress: (action: ThreadSwipeAction) => void;
+  readonly close: () => void;
   readonly rowHeight: number;
-  readonly secondaryAction: ThreadSwipeSecondaryAction | null;
   readonly translation: SharedValue<number>;
 }) {
-  const { fullSwipeThreshold, onFullSwipeArmedChange, secondaryAction, translation } = props;
-  const fullSwipeIsPrimary = props.fullSwipeAction === "primary" || secondaryAction === null;
-  const actionsWidth = swipeActionsWidth(secondaryAction !== null);
+  const { fullSwipeThreshold, onFullSwipeArmedChange, side, sign, translation } = props;
+  const actionsWidth = side.actions.length * ACTION_ITEM_WIDTH;
   useAnimatedReaction(
-    () => -translation.value >= fullSwipeThreshold,
+    () => sign * translation.value >= fullSwipeThreshold,
     (armed, previous) => {
-      if (armed !== previous) {
-        runOnJS(onFullSwipeArmedChange)(armed);
-      }
+      if (armed !== previous) runOnJS(onFullSwipeArmedChange)(armed);
     },
-    [fullSwipeThreshold, onFullSwipeArmedChange, translation],
+    [fullSwipeThreshold, onFullSwipeArmedChange, sign, translation],
   );
-
   return (
     <View
       style={{
         backgroundColor: props.backgroundColor,
-        flexDirection: "row",
+        flexDirection: sign === 1 ? "row-reverse" : "row",
+        direction: "ltr",
         height: "100%",
         width: actionsWidth,
       }}
     >
-      <SwipeActionButton
-        accessibilityLabel={props.primaryAction.accessibilityLabel}
-        actionsWidth={actionsWidth}
-        tone={props.primaryAction.destructive === true ? "danger" : "primary"}
-        compact={props.compact}
-        entryRange={
-          secondaryAction === null
-            ? [8, ACTION_ITEM_WIDTH * 0.72]
-            : [ACTION_ITEM_WIDTH * 0.55, THREAD_SWIPE_ACTIONS_WIDTH * 0.85]
-        }
-        fullSwipeThreshold={props.fullSwipeThreshold}
-        icon={props.primaryAction.icon}
-        label={props.primaryAction.label}
-        onPress={props.primaryAction.onPress}
-        rowHeight={props.rowHeight}
-        slidesUnderStretch={false}
-        stretchesOnFullSwipe={fullSwipeIsPrimary}
-        translation={props.translation}
-      />
-      {secondaryAction === null ? null : (
+      {side.actions.map((action, index) => (
         <SwipeActionButton
-          accessibilityLabel={secondaryAction.accessibilityLabel}
+          key={action.id}
+          accessibilityLabel={action.accessibilityLabel}
           actionsWidth={actionsWidth}
-          tone={secondaryAction.tone}
+          tone={action.destructive ? "danger" : index === 0 ? "primary" : "secondary"}
           compact={props.compact}
-          entryRange={[8, ACTION_ITEM_WIDTH * 0.72]}
-          fullSwipeThreshold={props.fullSwipeThreshold}
-          icon={secondaryAction.icon}
-          label={secondaryAction.label}
-          menu={secondaryAction.menu}
-          onPress={secondaryAction.onPress}
+          entryRange={
+            index === 0 && side.actions.length === 2
+              ? [ACTION_ITEM_WIDTH * 0.55, THREAD_SWIPE_ACTIONS_WIDTH * 0.85]
+              : [8, ACTION_ITEM_WIDTH * 0.72]
+          }
+          fullSwipeThreshold={fullSwipeThreshold}
+          icon={action.icon}
+          label={action.label}
+          menu={
+            action.menu && {
+              ...action.menu,
+              onPressAction: (event) => {
+                props.close();
+                action.menu?.onPressAction(event);
+              },
+            }
+          }
+          onPress={() => props.onPress(action)}
           rowHeight={props.rowHeight}
-          slidesUnderStretch={fullSwipeIsPrimary}
-          stretchesOnFullSwipe={!fullSwipeIsPrimary}
-          translation={props.translation}
+          sign={sign}
+          slidesUnderStretch={index === 1 && side.full === side.actions[0]}
+          stretchesOnFullSwipe={action === side.full}
+          translation={translation}
         />
-      )}
+      ))}
     </View>
   );
 }

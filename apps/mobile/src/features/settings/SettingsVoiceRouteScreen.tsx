@@ -492,6 +492,14 @@ function MicrophoneRow(props: {
   const { lifted, offset, entry, onForget } = props;
   const kind = KINDS[entry.kind];
   const title = isMicrophoneDevice(entry) ? entry.name : m(kind.row);
+  const forgetAction = onForget && {
+    id: "forget",
+    accessibilityLabel: gt`Forget ${{ title }}`,
+    destructive: true,
+    icon: "trash" as const,
+    label: gt({ context: "verb, forget a microphone" })`Forget`,
+    onPress: onForget,
+  };
   const { width: windowWidth } = useWindowDimensions();
   const style = useAnimatedStyle(() => ({
     transform: [
@@ -547,22 +555,12 @@ function MicrophoneRow(props: {
         lifted && "bg-grouped-card shadow-md",
       )}
     >
-      {onForget ? (
+      {forgetAction ? (
         <ThreadSwipeable
           backgroundColor="transparent"
-          fullSwipeAction="primary"
+          left={{ actions: [forgetAction], full: forgetAction }}
           fullSwipeWidth={windowWidth - 40}
-          onDelete={onForget}
-          primaryAction={{
-            accessibilityLabel: gt`Forget ${{ title }}`,
-            destructive: true,
-            icon: "trash",
-            label: gt({ context: "verb, forget a microphone" })`Forget`,
-            onPress: onForget,
-          }}
-          secondaryAction={null}
           threadKey={`microphone:${microphoneEntryKey(entry)}`}
-          threadTitle={title}
         >
           {() => row}
         </ThreadSwipeable>
