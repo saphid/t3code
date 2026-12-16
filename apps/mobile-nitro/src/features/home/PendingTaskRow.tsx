@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentMachineKind } from "@t3tools/contracts";
+import type { EnvironmentColor, EnvironmentMachineKind } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import { Text, View } from "nitro-ui-renderer";
 
@@ -115,6 +115,7 @@ export function PendingTaskRow(props: {
   readonly showDivider: boolean;
   readonly environmentLabel: string | null;
   readonly machine: EnvironmentMachineKind | undefined;
+  readonly color: EnvironmentColor | null | undefined;
   /** Projects whose icons the row tries, in order, when its own checkout has none. */
   readonly projectIconFallbacks: ReadonlyArray<EnvironmentProject> | undefined;
   /** On the split view's drawer surface: an inset rounded card, like the thread rows. */
@@ -223,7 +224,7 @@ export function PendingTaskRow(props: {
               <Icon
                 name={ENVIRONMENT_MACHINE_SYMBOLS[props.machine]}
                 size={13}
-                color={tone.tertiary}
+                color={props.color ?? tone.tertiary}
               />
             ) : null}
             <Text

@@ -65,6 +65,7 @@ import {
   withoutSidebarRowItem,
 } from "@t3tools/client-runtime/thread-row-layout";
 import {
+  type EnvironmentColor,
   type EnvironmentId,
   type EnvironmentMachineKind,
   type ProjectId,
@@ -220,6 +221,7 @@ type Rows = {
     readonly showDivider: boolean;
     readonly environmentLabel: string | null;
     readonly machine: EnvironmentMachineKind | undefined;
+    readonly color: EnvironmentColor | null | undefined;
     readonly projectIconFallbacks: ReadonlyArray<EnvironmentProject> | undefined;
     readonly sidebarPane: boolean;
   };
@@ -273,6 +275,7 @@ const chatRenderers: ListRenderers<Rows> = {
       showDivider={item.data.showDivider}
       environmentLabel={item.data.environmentLabel}
       machine={item.data.machine}
+      color={item.data.color}
       projectIconFallbacks={item.data.projectIconFallbacks}
       sidebarPane={item.data.sidebarPane}
     />
@@ -703,6 +706,7 @@ function ChatsContent() {
     [],
   );
   const machineByEnvironmentId = listEnvironments.machineByEnvironmentId;
+  const colorByEnvironmentId = listEnvironments.colorByEnvironmentId;
   const { chipGroups, chipsKey } = useMemo(() => {
     const chipGroups = [
       filterGroup(
@@ -1184,6 +1188,7 @@ function ChatsContent() {
         environmentLabel:
           environmentCount > 1 ? (labelByEnvironmentId.get(environmentId) ?? null) : null,
         machine: listEnvironments.machineByEnvironmentId.get(environmentId),
+        color: listEnvironments.colorByEnvironmentId.get(environmentId),
         providers: listEnvironments.providersByEnvironmentId.get(environmentId),
         providerInstance: resolveProviderInstance(thread),
         settlementSupported: settlementEnvironmentIds.has(environmentId),
@@ -1445,6 +1450,7 @@ function ChatsContent() {
             environmentLabel:
               environmentCount > 1 ? (labelByEnvironmentId.get(environmentId) ?? null) : null,
             machine: machineByEnvironmentId.get(environmentId),
+            color: colorByEnvironmentId.get(environmentId),
             sidebarPane: inSidebar,
             projectIconFallbacks: projectIconFallbacksByKey.get(
               `${environmentId}:${entry.pendingTask.projectId}`,
@@ -1564,6 +1570,7 @@ function ChatsContent() {
     contextFor,
     labelByEnvironmentId,
     machineByEnvironmentId,
+    colorByEnvironmentId,
     projectIconFallbacksByKey,
     operateScopes,
     folderScopeByKey,

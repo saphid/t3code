@@ -1,5 +1,6 @@
 import {
   resolveEnvironmentMachineKind,
+  type EnvironmentColor,
   type EnvironmentId,
   type EnvironmentMachineKind,
   type ServerConfig,
@@ -112,6 +113,7 @@ function selectEnvironment(
 interface ThreadListEnvironments {
   readonly providersByEnvironmentId: Map<EnvironmentId, ReadonlyArray<ThreadListProvider>>;
   readonly machineByEnvironmentId: Map<EnvironmentId, EnvironmentMachineKind>;
+  readonly colorByEnvironmentId: Map<EnvironmentId, EnvironmentColor | null>;
   readonly settlementEnvironmentIds: Set<EnvironmentId>;
   readonly snoozeEnvironmentIds: Set<EnvironmentId>;
   readonly pinningEnvironmentIds: Set<EnvironmentId>;
@@ -128,6 +130,7 @@ function collectEnvironments(
 ): ThreadListEnvironments {
   const nextProvidersByEnvironmentId = new Map<EnvironmentId, ReadonlyArray<ThreadListProvider>>();
   const nextMachineByEnvironmentId = new Map<EnvironmentId, EnvironmentMachineKind>();
+  const nextColorByEnvironmentId = new Map<EnvironmentId, EnvironmentColor | null>();
   // Every protocol-2 server supports these thread actions; they only wait for its config.
   const nextLoadedEnvironmentIds = new Set<EnvironmentId>();
   const nextAutoSettleOptOutEnvironmentIds = new Set<EnvironmentId>();
@@ -138,11 +141,12 @@ function collectEnvironments(
   >();
   for (const [
     id,
-    { providers, machineKind, threadAutoSettleOptOut, isConnected, snoozePresets },
+    { config, providers, machineKind, threadAutoSettleOptOut, isConnected, snoozePresets },
   ] of environments) {
     nextProvidersByEnvironmentId.set(id, providers);
     nextSnoozePresetsByEnvironmentId.set(id, snoozePresets);
     nextMachineByEnvironmentId.set(id, machineKind);
+    nextColorByEnvironmentId.set(id, config.settings.environmentColor);
     nextLoadedEnvironmentIds.add(id);
     if (threadAutoSettleOptOut) nextAutoSettleOptOutEnvironmentIds.add(id);
     if (isConnected) nextReorderableEnvironmentIds.add(id);
@@ -156,6 +160,10 @@ function collectEnvironments(
     previous !== undefined && sameMap(previous.machineByEnvironmentId, nextMachineByEnvironmentId)
       ? previous.machineByEnvironmentId
       : nextMachineByEnvironmentId;
+  const colorByEnvironmentId =
+    previous !== undefined && sameMap(previous.colorByEnvironmentId, nextColorByEnvironmentId)
+      ? previous.colorByEnvironmentId
+      : nextColorByEnvironmentId;
   const loadedEnvironmentIds =
     previous !== undefined && sameSet(previous.settlementEnvironmentIds, nextLoadedEnvironmentIds)
       ? previous.settlementEnvironmentIds
@@ -179,6 +187,7 @@ function collectEnvironments(
     previous !== undefined &&
     providersByEnvironmentId === previous.providersByEnvironmentId &&
     machineByEnvironmentId === previous.machineByEnvironmentId &&
+    colorByEnvironmentId === previous.colorByEnvironmentId &&
     loadedEnvironmentIds === previous.settlementEnvironmentIds &&
     autoSettleOptOutEnvironmentIds === previous.autoSettleOptOutEnvironmentIds &&
     reorderableEnvironmentIds === previous.pinReorderEnvironmentIds &&
@@ -189,6 +198,7 @@ function collectEnvironments(
   return {
     providersByEnvironmentId,
     machineByEnvironmentId,
+    colorByEnvironmentId,
     settlementEnvironmentIds: loadedEnvironmentIds,
     snoozeEnvironmentIds: loadedEnvironmentIds,
     pinningEnvironmentIds: loadedEnvironmentIds,

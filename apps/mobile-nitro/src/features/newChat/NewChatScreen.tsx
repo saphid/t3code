@@ -9,6 +9,7 @@ import { sourceControlClients } from "@t3tools/client-runtime/source-control-cli
 import {
   AuthFilesystemReadScope,
   type OrchestrationMessageContext,
+  resolveEnvironmentColor,
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
 import { msg, part, select } from "gt-i18n";
@@ -338,7 +339,11 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
         paddingBottom: 8,
       }}
     >
-      <Icon name={machineIcon} size={13} color={theme.iconMuted} />
+      <Icon
+        name={machineIcon}
+        size={13}
+        color={resolveEnvironmentColor(context.config) ?? theme.iconMuted}
+      />
       <Text
         fontSize={14}
         color={theme.muted}

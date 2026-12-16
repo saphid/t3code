@@ -70,6 +70,7 @@ function SelectorHarness({
       projectId: ProjectId.make("project-primary"),
       label: "This machine",
       machine: "laptop",
+      color: null,
       isPrimary: true,
     },
     {
@@ -77,6 +78,7 @@ function SelectorHarness({
       projectId: ProjectId.make("project-studio"),
       label: "Studio",
       machine: "desktop",
+      color: null,
       isPrimary: false,
     },
     {
@@ -84,6 +86,7 @@ function SelectorHarness({
       projectId: ProjectId.make("project-vps"),
       label: "VPS",
       machine: "server",
+      color: null,
       isPrimary: false,
     },
   ];

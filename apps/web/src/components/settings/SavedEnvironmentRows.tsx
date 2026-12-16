@@ -17,6 +17,7 @@ import {
   type EnvironmentId,
   connectReachabilityHelpUrl,
   formatConnectReachable,
+  resolveEnvironmentColor,
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
 import {
@@ -279,6 +280,7 @@ export function SavedBackendListRow({
   return (
     <EnvironmentRow
       kind={machineKind}
+      color={resolveEnvironmentColor(environment.serverConfig)}
       label={environment.label}
       dimmed={!enabled}
       subtitle={

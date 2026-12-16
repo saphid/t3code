@@ -56,6 +56,7 @@ import {
   SourceControlProviderKind,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
   type Project,
+  resolveEnvironmentColor,
   resolveEnvironmentMachineKind,
   type ScopedProjectRef,
 } from "@t3tools/contracts";
@@ -829,6 +830,7 @@ function OpenCommandPaletteDialog(props: {
           isPrimary,
           pinned: environment.pinned,
           machine: resolveEnvironmentMachineKind(environment.serverConfig),
+          color: resolveEnvironmentColor(environment.serverConfig),
           isConnected: canCreateProjectInEnvironment(environment.connection.phase),
           status: connectionStatusText(environment.connection, messages),
         };
@@ -1459,7 +1461,13 @@ function OpenCommandPaletteDialog(props: {
         : option.environmentId
       : option.status,
     disabled: !option.isConnected,
-    icon: <EnvironmentMachineIcon kind={option.machine} className={ITEM_ICON_CLASS} />,
+    icon: (
+      <EnvironmentMachineIcon
+        kind={option.machine}
+        color={option.color}
+        className={ITEM_ICON_CLASS}
+      />
+    ),
     pin: {
       name: option.label,
       pinned: option.pinned === true,

@@ -235,6 +235,15 @@ describe("ServerSettings.sourceControlWritingStyle", () => {
   });
 });
 
+describe("ServerSettings environment color", () => {
+  it("keeps a hex color and drops anything else instead of failing the snapshot", () => {
+    expect(decodeServerSettings({}).environmentColor).toBeNull();
+    expect(decodeServerSettings({ environmentColor: "#3B82F6" }).environmentColor).toBe("#3B82F6");
+    expect(decodeServerSettings({ environmentColor: "blue" }).environmentColor).toBeNull();
+    expect(() => decodeServerSettingsPatch({ environmentColor: "blue" })).toThrow();
+  });
+});
+
 const decodeDeviceHostSettings = Schema.decodeSync(ServerSettings);
 
 it("validates remote device hosts and rejects ambiguous host ids", () => {

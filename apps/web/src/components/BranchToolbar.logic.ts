@@ -1,5 +1,6 @@
 import {
   type EnvironmentId,
+  type EnvironmentColor,
   type EnvironmentMachineKind,
   type VcsRef,
   type ProjectId,
@@ -29,6 +30,7 @@ export interface EnvironmentOption {
   isPrimary: boolean;
   pinned?: boolean;
   machine: EnvironmentMachineKind;
+  color: EnvironmentColor | null;
 }
 
 /** "Add to another machine" stays muted until hovered: easy to find, quieter than the machines. */

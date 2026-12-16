@@ -30,6 +30,7 @@ import {
   type ScopedThreadRef,
   type EnvironmentId,
   type ProjectId,
+  type EnvironmentColor,
   type EnvironmentMachineKind,
   type FilesystemBrowseEntry,
   type KeybindingCommand,
@@ -911,6 +912,7 @@ export interface AddProjectEnvironmentOption {
   readonly environmentId: EnvironmentId;
   readonly label: string;
   readonly machine: EnvironmentMachineKind;
+  readonly color: EnvironmentColor | null;
   readonly isPrimary: boolean;
   readonly pinned?: boolean;
   readonly isConnected: boolean;

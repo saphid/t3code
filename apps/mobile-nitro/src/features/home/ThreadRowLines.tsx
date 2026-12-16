@@ -5,7 +5,7 @@ import {
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
-import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
+import type { EnvironmentColor, EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
 import {
   findSearchTokenRanges,
   splitSearchText,
@@ -199,6 +199,7 @@ export interface ThreadRowItemContent {
   readonly pr: ThreadRowPrDisplay | null;
   readonly environmentLabel: string | null;
   readonly environmentMachine: EnvironmentMachineKind | undefined;
+  readonly environmentColor?: EnvironmentColor | null | undefined;
   readonly agents: {
     readonly instance: ThreadRowProviderInstance;
     readonly historyDrivers: ReadonlyArray<string>;
@@ -316,11 +317,23 @@ export function renderThreadRowToken(
         ? MACHINE_SYMBOLS[content.environmentMachine]
         : "desktopcomputer";
       if (token.form === "compact") {
-        return <Icon name={iconName} size={13} color={tertiary} opacity={opacity} />;
+        return (
+          <Icon
+            name={iconName}
+            size={13}
+            color={content.environmentColor ?? tertiary}
+            opacity={opacity}
+          />
+        );
       }
       return (
         <View layout={INLINE_ROW_LAYOUT}>
-          <Icon name={iconName} size={13} color={tertiary} opacity={opacity} />
+          <Icon
+            name={iconName}
+            size={13}
+            color={content.environmentColor ?? tertiary}
+            opacity={opacity}
+          />
           <Text
             fontSize={13}
             lineHeight={METADATA_LINE_HEIGHT}

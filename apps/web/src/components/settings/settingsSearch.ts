@@ -1566,10 +1566,12 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "environment-icon",
-    title: msg("Environment icon"),
+    title: msg("Environment icon and color"),
     to: "/settings/access",
     targetId: "connections-environment",
-    searchTerms: [msg("machine glyph sidebar mac mini studio laptop desktop server cloud vm")],
+    searchTerms: [
+      msg("machine glyph color colour tint sidebar mac mini studio laptop desktop server cloud vm"),
+    ],
   },
   {
     id: "local-environment",

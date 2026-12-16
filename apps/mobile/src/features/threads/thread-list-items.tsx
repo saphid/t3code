@@ -33,6 +33,7 @@ import {
   workingDurationShownMs,
 } from "@t3tools/client-runtime/state/models";
 import {
+  type EnvironmentColor,
   type EnvironmentId,
   type EnvironmentMachineKind,
   type ThreadGroup,
@@ -1057,6 +1058,7 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
   readonly projectIconFallbacks: ReadonlyArray<EnvironmentProject> | undefined;
   readonly environmentLabel: string | null;
   readonly environmentMachine?: EnvironmentMachineKind;
+  readonly environmentColor?: EnvironmentColor | null | undefined;
   readonly pane?: "screen" | "sidebar";
   readonly showPendingDivider: boolean;
   readonly showTrailingDivider?: boolean;
@@ -1143,6 +1145,7 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
     pr: null,
     environmentLabel: props.environmentLabel,
     environmentMachine: props.environmentMachine,
+    environmentColor: selected ? null : props.environmentColor,
     agents: null,
     subagents: 0,
     timeLabel: "",
@@ -1298,6 +1301,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   readonly providerInstance: ThreadRowProviderInstance | null;
   readonly environmentLabel: string | null;
   readonly environmentMachine?: EnvironmentMachineKind;
+  readonly environmentColor?: EnvironmentColor | null | undefined;
   readonly rowLayout: SidebarRowLayout;
   readonly threadSwipes?: ThreadSwipePreferences;
   readonly pane?: "screen" | "sidebar";
@@ -2176,6 +2180,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         : null,
     environmentLabel: props.environmentLabel,
     environmentMachine: props.environmentMachine,
+    environmentColor: selected ? null : props.environmentColor,
     agents: providerInstance
       ? {
           instance: providerInstance,
@@ -2737,6 +2742,7 @@ export interface ThreadRowItemContent {
   readonly pullRequestAction?: { readonly label: string; readonly onPress: () => void } | null;
   readonly environmentLabel: string | null;
   readonly environmentMachine?: EnvironmentMachineKind | undefined;
+  readonly environmentColor?: EnvironmentColor | null | undefined;
   readonly agents: {
     readonly instance: ThreadRowProviderInstance;
     readonly iconUrl: string | null | undefined;
@@ -2827,6 +2833,7 @@ export function threadRowItemNode(
           {content.environmentMachine ? (
             <EnvironmentMachineSymbol
               kind={content.environmentMachine}
+              color={content.environmentColor}
               size={metrics.machineIconSize}
               tintColorClassName={tone.icon}
             />
