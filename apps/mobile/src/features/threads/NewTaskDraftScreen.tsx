@@ -38,6 +38,7 @@ import {
   AuthOrchestrationOperateScope,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  resolveEnvironmentColor,
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
 
@@ -778,6 +779,7 @@ export function NewTaskDraftScreen(props: {
       connectionState={connectionState}
       label={selectedEnvironmentLabel}
       machineKind={resolveEnvironmentMachineKind(selectedEnvironmentServerConfig)}
+      color={resolveEnvironmentColor(selectedEnvironmentServerConfig)}
       disabled={isComposerInteractionLocked}
       onChooseEnvironment={() => openContextPicker("NewTaskEnvironment")}
     />
@@ -915,6 +917,7 @@ export function NewTaskDraftScreen(props: {
           renderIcon={(size) => (
             <EnvironmentMachineSymbol
               kind={resolveEnvironmentMachineKind(selectedEnvironmentServerConfig)}
+              color={resolveEnvironmentColor(selectedEnvironmentServerConfig)}
               size={size}
               tintColorClassName="accent-icon-muted"
             />

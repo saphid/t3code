@@ -1,6 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { readRefExists } from "@t3tools/client-runtime/state/vcs";
-import { type EnvironmentId, resolveEnvironmentMachineKind } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  resolveEnvironmentColor,
+  resolveEnvironmentMachineKind,
+} from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { useNavigation } from "nitro-ui-navigation";
@@ -79,7 +83,7 @@ function EnvironmentRow(props: {
               ]
             }
             size={20}
-            color={theme.iconMuted}
+            color={resolveEnvironmentColor(presentation?.serverConfig ?? null) ?? theme.iconMuted}
           />
           <View layout={{ flex: 1, gap: 4 }}>
             <Text

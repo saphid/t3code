@@ -51,6 +51,7 @@ import {
 } from "@t3tools/client-runtime/thread-row-layout";
 import {
   type EnvironmentId,
+  type EnvironmentColor,
   type EnvironmentMachineKind,
   type ThreadGroup,
 } from "@t3tools/contracts";
@@ -368,6 +369,7 @@ export interface ThreadRowContext {
   readonly operateDenied: boolean;
   readonly environmentLabel: string | null;
   readonly machine: EnvironmentMachineKind | undefined;
+  readonly color: EnvironmentColor | null | undefined;
   readonly providers: ReadonlyArray<ThreadListProvider> | undefined;
   /** The thread's provider instance, with its custom name and accent; null when unknown. */
   readonly providerInstance: ThreadRowProviderInstance | null;
@@ -726,7 +728,7 @@ type CardContext = Pick<
   | "rowLayout"
   | "selected"
   | "syncing"
-> & { readonly multiSelected?: boolean };
+> & { readonly multiSelected?: boolean; readonly color?: EnvironmentColor | null | undefined };
 
 type ThreadPrBadge = NonNullable<ReturnType<typeof threadPrBadge>>;
 
@@ -878,6 +880,7 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
               },
         environmentLabel: context.environmentLabel,
         environmentMachine: context.machine,
+        environmentColor: context.selected ? null : context.color,
         agents: provider,
         subagents: thread.runningSubagentCount ?? 0,
         timeLabel: props.timeLabel,
@@ -1135,7 +1138,7 @@ function defaultThreadCard(
               <Icon
                 name={ENVIRONMENT_MACHINE_SYMBOLS[context.machine]}
                 size={13}
-                color={tone.tertiary}
+                color={context.selected ? tone.tertiary : (context.color ?? tone.tertiary)}
                 opacity={fadeOpacity}
               />
             )}

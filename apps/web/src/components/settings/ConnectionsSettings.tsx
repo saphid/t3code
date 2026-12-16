@@ -22,6 +22,7 @@ import {
   type DesktopServerExposureState,
   type DesktopWslState,
   EnvironmentId,
+  resolveEnvironmentColor,
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
 import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
@@ -242,6 +243,7 @@ function AccessSettings() {
                     <EnvironmentMachineIcon
                       aria-hidden
                       kind={resolveEnvironmentMachineKind(environment.serverConfig)}
+                      color={resolveEnvironmentColor(environment.serverConfig)}
                       className="size-3.5 shrink-0"
                     />
                     <span className="min-w-0 truncate" dir={textDirection(label)}>
@@ -1330,6 +1332,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                 kind={
                   accessServerConfig ? resolveEnvironmentMachineKind(accessServerConfig) : "desktop"
                 }
+                color={resolveEnvironmentColor(accessServerConfig)}
                 className="size-4"
               />
             }

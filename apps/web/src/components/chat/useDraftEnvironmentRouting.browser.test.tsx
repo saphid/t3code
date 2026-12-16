@@ -212,6 +212,7 @@ function setup() {
       label: environmentId,
       isPrimary: environmentId === a,
       machine: "desktop",
+      color: null,
     })),
     environmentById: new Map(
       [a, b].map((id): [EnvironmentId, EnvironmentPresentation] => [

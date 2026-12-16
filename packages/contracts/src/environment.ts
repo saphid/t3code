@@ -51,6 +51,8 @@ export const isEnvironmentMachineKind = Schema.is(EnvironmentMachineKind);
 export const ENVIRONMENT_NAME_MAX_LENGTH = 64;
 /** The name a server gives itself in settings; empty means its machine name. */
 export const EnvironmentName = TrimmedString.check(Schema.isMaxLength(ENVIRONMENT_NAME_MAX_LENGTH));
+export const EnvironmentColor = Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/i));
+export type EnvironmentColor = typeof EnvironmentColor.Type;
 
 export const ExecutionEnvironmentPlatform = Schema.Struct({
   os: ExecutionEnvironmentPlatformOs,
@@ -192,6 +194,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   environmentIcon: Schema.optionalKey(Schema.Boolean),
   /** Settings accept `environmentName`, and the descriptor's label follows it live. */
   environmentName: Schema.optionalKey(Schema.Boolean),
+  /** Settings patches may carry `environmentColor`; older servers drop the key. */
+  environmentColor: Schema.optionalKey(Schema.Boolean),
   desktopAppUpdate: Schema.optionalKey(Schema.Boolean),
   /** The desktop app switches update tracks when a server update request names one. */
   desktopAppChannelSwitch: Schema.optionalKey(Schema.Boolean),

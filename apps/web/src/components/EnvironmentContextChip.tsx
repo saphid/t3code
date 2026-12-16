@@ -2,7 +2,11 @@ import type { EnvironmentContextRecord } from "@t3tools/contracts";
 
 import { useGT } from "gt-react";
 
-import { useEnvironmentLabel, useEnvironmentMachine } from "~/state/environments";
+import {
+  useEnvironmentColor,
+  useEnvironmentLabel,
+  useEnvironmentMachine,
+} from "~/state/environments";
 import { ContextChip, ContextChipLabel } from "./ContextChip";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
@@ -18,6 +22,7 @@ export function EnvironmentContextChip(props: {
   const gt = useGT();
   const knownLabel = useEnvironmentLabel(props.record.environmentId);
   const machineKind = useEnvironmentMachine(props.record.environmentId);
+  const color = useEnvironmentColor(props.record.environmentId);
   const label = knownLabel?.trim() || props.record.label;
   return (
     <SharedTooltipTrigger
@@ -28,7 +33,7 @@ export function EnvironmentContextChip(props: {
           aria-label={gt`Machine, ${{ label }}`}
           data-markdown-copy={props.copyMarkdown}
         >
-          <EnvironmentMachineIcon kind={machineKind} />
+          <EnvironmentMachineIcon kind={machineKind} color={color} />
           <ContextChipLabel>{label}</ContextChipLabel>
         </ContextChip>
       }

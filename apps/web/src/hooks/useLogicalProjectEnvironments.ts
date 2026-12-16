@@ -4,6 +4,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
   type EnvironmentId,
   type ProjectId,
+  resolveEnvironmentColor,
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
 
@@ -39,6 +40,7 @@ export function useLogicalProjectEnvironments(
       isPrimary: environmentId === primaryEnvironmentId,
       pinned: environment?.pinned === true,
       machine: resolveEnvironmentMachineKind(environment?.serverConfig ?? null),
+      color: resolveEnvironmentColor(environment?.serverConfig ?? null),
     });
   };
   if (scratchDraft) {

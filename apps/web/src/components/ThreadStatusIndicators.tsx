@@ -31,6 +31,7 @@ import { mSource, msg, T, useGT, useMessages, Var, plural, part, select } from "
 import { FolderGit2Icon, TerminalIcon } from "lucide-react";
 import type { MessageResolver } from "../i18n/messages";
 import {
+  useEnvironmentColor,
   useEnvironmentLabel,
   useEnvironmentMachineKind,
   usePrimaryEnvironmentId,
@@ -1382,6 +1383,7 @@ export function ThreadRowTrailingStatus({ thread }: { thread: SidebarThreadSumma
     ? (remoteEnvLabel ?? gt({ context: "machine location" })`Remote`)
     : null;
   const remoteMachine = useEnvironmentMachineKind(isRemoteThread ? thread.environmentId : null);
+  const remoteColor = useEnvironmentColor(isRemoteThread ? thread.environmentId : null);
   const terminalStatus = terminalStatusFromRunningIds(runningTerminalIds, m);
 
   if (!terminalStatus && !isRemoteThread) {
@@ -1419,6 +1421,7 @@ export function ThreadRowTrailingStatus({ thread }: { thread: SidebarThreadSumma
         >
           <EnvironmentMachineIcon
             kind={remoteMachine}
+            color={remoteColor}
             className="size-3 text-muted-foreground/60"
           />
         </SharedTooltipTrigger>

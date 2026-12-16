@@ -3,6 +3,8 @@ import {
   type ClientSettings,
   type EnvironmentId,
   type EnvironmentMachineKind,
+  type EnvironmentColor,
+  resolveEnvironmentColor,
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
@@ -29,6 +31,7 @@ interface EnvironmentLocationSource {
   readonly isPrimary: boolean;
   readonly isLocal: boolean;
   readonly machine: EnvironmentMachineKind;
+  readonly color: EnvironmentColor | null;
 }
 
 function sameLocationSources(
@@ -45,7 +48,8 @@ function sameLocationSources(
         other.label === source.label &&
         other.isPrimary === source.isPrimary &&
         other.isLocal === source.isLocal &&
-        other.machine === source.machine
+        other.machine === source.machine &&
+        other.color === source.color
       );
     })
   );
@@ -63,6 +67,7 @@ const environmentLocationSourcesAtom = Atom.make((get) =>
         isPrimary,
         isLocal: isPrimary || isDesktopLocalConnectionTarget(presentation.entry.target),
         machine: resolveEnvironmentMachineKind(presentation.serverConfig),
+        color: resolveEnvironmentColor(presentation.serverConfig),
       };
     },
   ),
@@ -93,6 +98,7 @@ export function useEnvironmentLookups() {
                 ? gt`${{ label: source.label }} (Local)`
                 : source.label,
             machine: source.machine,
+            color: source.color,
           },
         ] as const,
     ),

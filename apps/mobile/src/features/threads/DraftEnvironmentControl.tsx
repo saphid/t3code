@@ -1,6 +1,6 @@
 import { T, useGT, Var } from "gt-react-native";
 import { Pressable } from "react-native";
-import type { EnvironmentMachineKind } from "@t3tools/contracts";
+import type { EnvironmentColor, EnvironmentMachineKind } from "@t3tools/contracts";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -12,6 +12,7 @@ export function DraftEnvironmentControl(props: {
   readonly label: string;
   readonly connectionState: EnvironmentConnectionPhase;
   readonly machineKind: EnvironmentMachineKind;
+  readonly color: EnvironmentColor | null;
   readonly disabled: boolean;
   readonly onChooseEnvironment: () => void;
 }) {
@@ -31,6 +32,7 @@ export function DraftEnvironmentControl(props: {
     >
       <EnvironmentMachineSymbol
         kind={props.machineKind}
+        color={props.color}
         size={13}
         tintColorClassName="accent-icon-muted"
       />

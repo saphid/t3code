@@ -33,6 +33,7 @@ import { containsSecretReference, SettingsSecretValue } from "./settingsSecretVa
 import {
   EnvironmentMachineKind,
   EnvironmentName,
+  EnvironmentColor,
   ThreadEnvMode,
   WorktreeSubmodules,
 } from "./environment.ts";
@@ -1677,6 +1678,10 @@ export const ServerSettings = Schema.Struct({
   ),
   /** Empty uses the machine's name. */
   environmentName: EnvironmentName.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  /** Null keeps the environment's icon in the muted default color. */
+  environmentColor: ForwardCompatibleNullable(EnvironmentColor).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
   /** Null inherits t3.json, then local; omit it on the wire for older clients requiring a literal. */
   defaultThreadEnvMode: OmittedWhenNull(ThreadEnvMode),
   newWorktreesStartFromOrigin: Schema.Boolean.pipe(
@@ -2423,6 +2428,7 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultSidebarRowLayoutSetAt: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
   environmentIcon: Schema.optionalKey(Schema.NullOr(EnvironmentMachineKind)),
   environmentName: Schema.optionalKey(EnvironmentName),
+  environmentColor: Schema.optionalKey(Schema.NullOr(EnvironmentColor)),
   defaultThreadEnvMode: Schema.optionalKey(Schema.NullOr(ThreadEnvMode)),
   newWorktreesStartFromOrigin: Schema.optionalKey(Schema.Boolean),
   worktreeSubmodules: Schema.optionalKey(Schema.NullOr(WorktreeSubmodules)),

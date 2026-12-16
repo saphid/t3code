@@ -205,6 +205,16 @@ export function useEnvironmentMachine(environmentId: EnvironmentId | null) {
   );
 }
 
+export function useEnvironmentColors() {
+  return useAtomValue(environmentSummaries.colorByIdAtom);
+}
+
+export function useEnvironmentColor(environmentId: EnvironmentId | null) {
+  return useAtomValue(environmentSummaries.colorByIdAtom, (colors) =>
+    environmentId === null ? null : (colors.get(environmentId) ?? null),
+  );
+}
+
 export function useConnectedEnvironmentIds() {
   return useAtomValue(environmentSummaries.connectedEnvironmentIdsAtom);
 }

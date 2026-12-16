@@ -9,6 +9,7 @@ import { shouldCheckoutNewTaskBranch } from "./new-task-context-presentation";
 import type { VcsRef } from "@t3tools/client-runtime/state/vcs";
 import {
   AuthSourceControlWriteScope,
+  resolveEnvironmentColor,
   resolveEnvironmentMachineKind,
   type EnvironmentId,
 } from "@t3tools/contracts";
@@ -89,6 +90,7 @@ function EnvironmentPickerRow(props: {
         >
           <EnvironmentMachineSymbol
             kind={resolveEnvironmentMachineKind(presentation?.serverConfig ?? null)}
+            color={resolveEnvironmentColor(presentation?.serverConfig ?? null)}
             size={20}
             tintColorClassName="accent-icon-muted"
           />
