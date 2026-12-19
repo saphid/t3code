@@ -2986,8 +2986,10 @@ export type OrchestrationV2ShellSnapshot = typeof OrchestrationV2ShellSnapshot.T
 /**
  * Server-side only: set it on a response for a client that opted in, and the
  * `withRecordIdTable` / `withCompactShellWire` codecs emit the compact wire form.
+ * `columns` reshapes the whole response; see `orchestrationV2Columns.ts`.
  */
 const IdTableMarker = Schema.optionalKey(Schema.Literal(true));
+const ColumnsMarker = Schema.optionalKey(Schema.Literal(true));
 const CompactShellMarker = Schema.optionalKey(Schema.Literal(true));
 
 /** The HTTP shell snapshot. `projectIdentities` names its repository identities; see `knownProjectIdentities`. */
@@ -2997,6 +2999,7 @@ export const OrchestrationV2ShellHttpSnapshot = withCompactShellWire(
     projectIdentities: Schema.optionalKey(Schema.String),
     compactShell: CompactShellMarker,
     idTable: IdTableMarker,
+    columns: ColumnsMarker,
   }),
   () => ({
     kind: "snapshot",
@@ -3038,6 +3041,7 @@ export const OrchestrationV2ShellStreamItemBase = Schema.Union([
     resolvedRepositoryIdentityRoots: Schema.optionalKey(Schema.Array(Schema.String)),
     compactShell: CompactShellMarker,
     idTable: IdTableMarker,
+    columns: ColumnsMarker,
   }),
   Schema.Struct({
     kind: Schema.Literal("project.updated"),
@@ -4507,6 +4511,7 @@ export type OrchestrationV2PromptSuggestion = typeof OrchestrationV2PromptSugges
 export const OrchestrationV2GetArchivedShellSnapshotInput = Schema.Struct({
   compactShell: Schema.optionalKey(Schema.Boolean),
   compactIds: Schema.optionalKey(Schema.Boolean),
+  acceptColumns: Schema.optionalKey(Schema.Boolean),
 });
 export type OrchestrationV2GetArchivedShellSnapshotInput =
   typeof OrchestrationV2GetArchivedShellSnapshotInput.Type;
@@ -4519,6 +4524,7 @@ export const OrchestrationV2ArchivedShellSnapshot = withCompactShellWire(
     threads: Schema.Array(OrchestrationV2ThreadShell),
     compactShell: CompactShellMarker,
     idTable: IdTableMarker,
+    columns: ColumnsMarker,
   }),
   () => ({
     kind: "snapshot",
@@ -4632,6 +4638,8 @@ export const OrchestrationV2SubscribeShellInput = Schema.Struct({
   compactShell: Schema.optionalKey(Schema.Boolean),
   /** Interns repeated shell IDs, paths, and model identifiers in snapshot responses. */
   compactIds: Schema.optionalKey(Schema.Boolean),
+  /** The client reads snapshots whose record arrays travel as columns. */
+  acceptColumns: Schema.optionalKey(Schema.Boolean),
   /** Accepts `cursor` sequence heartbeats and sparse `thread.patched` deltas on the stream. */
   acceptShellDeltas: Schema.optionalKey(Schema.Boolean),
 });
@@ -4641,6 +4649,7 @@ export const OrchestrationV2GetThreadFamilyInput = Schema.Struct({
   threadId: ThreadId,
   compactShell: Schema.optionalKey(Schema.Boolean),
   compactIds: Schema.optionalKey(Schema.Boolean),
+  acceptColumns: Schema.optionalKey(Schema.Boolean),
 });
 export type OrchestrationV2GetThreadFamilyInput = typeof OrchestrationV2GetThreadFamilyInput.Type;
 
@@ -4655,6 +4664,7 @@ export const OrchestrationV2ThreadFamily = withCompactShellWire(
     threads: Schema.Array(OrchestrationV2ThreadShell),
     compactShell: CompactShellMarker,
     idTable: IdTableMarker,
+    columns: ColumnsMarker,
   }),
   () => ({
     kind: "snapshot",
@@ -4722,6 +4732,7 @@ export const OrchestrationV2GetOlderSettledThreadsInput = Schema.Struct({
   limit: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 50 })),
   compactShell: Schema.optionalKey(Schema.Boolean),
   compactIds: Schema.optionalKey(Schema.Boolean),
+  acceptColumns: Schema.optionalKey(Schema.Boolean),
 });
 export type OrchestrationV2GetOlderSettledThreadsInput =
   typeof OrchestrationV2GetOlderSettledThreadsInput.Type;
@@ -4738,6 +4749,7 @@ export const OrchestrationV2OlderSettledThreadsPage = withCompactShellWire(
     counts: Schema.Array(OrchestrationV2OlderSettledCount),
     compactShell: CompactShellMarker,
     idTable: IdTableMarker,
+    columns: ColumnsMarker,
   }),
   () => ({
     kind: "snapshot",
@@ -4765,6 +4777,8 @@ export const OrchestrationV2SubscribeThreadInput = Schema.Struct({
   /** The client restores `*Omitted` bodies from records it already holds. */
   acceptDedupedBodies: Schema.optionalKey(Schema.Boolean),
   acceptCompactIds: Schema.optionalKey(Schema.Boolean),
+  /** The client reads snapshots whose record arrays travel as columns. */
+  acceptColumns: Schema.optionalKey(Schema.Boolean),
   /** The client applies incremental text-delta items for streaming text, reasoning, and plans. */
   acceptTextDeltas: Schema.optionalKey(Schema.Boolean),
   /** The client accepts preview-only collapsed reasoning, settled subagent, and checkpoint turn items and fetches full bodies via `getTurnItem`. */
@@ -4808,6 +4822,7 @@ export const OrchestrationV2ThreadBoundedSnapshot = withRecordIdTable(
      */
     turnItemsOmitLocalVisible: Schema.optionalKey(Schema.Literal(true)),
     idTable: IdTableMarker,
+    columns: ColumnsMarker,
   }),
   () => "projection",
 );
@@ -4836,6 +4851,7 @@ export const OrchestrationV2ThreadHistoryPage = withRecordIdTable(
     /** True when the page lacks a human user turn and an earlier human user message (or human user turn, if the page already includes a human steer) exists before `nextCursor`. */
     hasEarlierUserMessage: Schema.optionalKey(Schema.Literal(true)),
     idTable: IdTableMarker,
+    columns: ColumnsMarker,
   }),
   () => null,
 );
@@ -4941,6 +4957,7 @@ export const OrchestrationV2ThreadStreamItem = withRecordIdTable(
       /** For linked thread views that opt in to reusing an unchanged snapshot. */
       snapshotHash: Schema.optionalKey(Schema.String),
       idTable: IdTableMarker,
+      columns: ColumnsMarker,
     }),
     Schema.Struct({
       kind: Schema.Literal("event"),
