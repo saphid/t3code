@@ -210,6 +210,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`fast worktree checkout`,
     msg({ context: "settings search keyword" })`clone cache`,
     msg({ context: "settings search keyword" })`background compaction`,
+    msg({ context: "settings search keyword" })`compact sync`,
+    msg({ context: "settings search keyword" })`data usage`,
   ],
   SettingsEnvironmentMaintenance: [
     msg({ context: "settings search keyword" })`updates`,
