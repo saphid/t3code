@@ -3,9 +3,11 @@ import { msg } from "gt-i18n";
 import { translatableDetail } from "../errors/translatable.ts";
 import { EnvironmentId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
@@ -104,6 +106,23 @@ interface RegistrationOptions {
   readonly directPairing?: { readonly generation: number; readonly routeId: string };
 }
 
+/**
+ * Maximum head start given to the viewed environment on startup and reconnects before other
+ * remote environments dial. Covers the viewed socket's open on a poor mobile link (~2.4 s)
+ * while capping the delay to other environments when the viewed host silently drops packets.
+ */
+export const PRIORITY_HEAD_START_MS = 2_500;
+
+/**
+ * Reads the environment the user is looking at (or last looked at) when the client starts,
+ * so multi-environment startup prioritizes it on slow links.
+ */
+export const InitialPriorityEnvironment = Context.Reference<
+  Effect.Effect<Option.Option<EnvironmentId>>
+>("@t3tools/client-runtime/connection/registry/InitialPriorityEnvironment", {
+  defaultValue: () => Effect.succeedNone,
+});
+
 export class EnvironmentRegistry extends Context.Service<
   EnvironmentRegistry,
   {
@@ -182,6 +201,8 @@ export class EnvironmentRegistry extends Context.Service<
       | PlatformEnvironmentRemovalError
     >;
     readonly retryNow: (environmentId: EnvironmentId) => Effect.Effect<void>;
+    /** Sets the environment the user is currently viewing so startup and reconnects favor it. */
+    readonly setPriorityEnvironment: (environmentId: EnvironmentId | null) => Effect.Effect<void>;
     readonly setEnabled: (
       environmentId: EnvironmentId,
       enabled: boolean,
@@ -258,10 +279,20 @@ export const make = Effect.gen(function* () {
   const driver = yield* ConnectionDriver.ConnectionDriver;
   const wakeups = yield* ConnectionWakeups.ConnectionWakeups;
   const ssh = yield* ClientCapabilities.SshEnvironmentGateway;
-  const persistedTargets = yield* storage.list;
-  const disabledEnvironmentIds = new Set(yield* storage.listDisabled);
-  const initialPinnedEnvironmentIds = new Set(yield* storage.listPinned);
-  const initialLastConnectedRoutes = yield* storage.listLastConnectedRoutes;
+  const readInitialPriority = yield* InitialPriorityEnvironment;
+  const [persistedTargets, disabledIds, pinnedIds, initialLastConnectedRoutes, initialPriority] =
+    yield* Effect.all(
+      [
+        storage.list,
+        storage.listDisabled,
+        storage.listPinned,
+        storage.listLastConnectedRoutes,
+        readInitialPriority,
+      ],
+      { concurrency: "unbounded" },
+    );
+  const disabledEnvironmentIds = new Set(disabledIds);
+  const initialPinnedEnvironmentIds = new Set(pinnedIds);
   const loadRoute = Effect.fn("EnvironmentRegistry.loadRoute")(function* (
     target: ConnectionTarget,
   ) {
@@ -331,6 +362,68 @@ export const make = Effect.gen(function* () {
   const leaseLocks = yield* Ref.make<ReadonlyMap<EnvironmentId, LeaseLock>>(new Map());
   const leaseLocksGuard = yield* Semaphore.make(1);
   const started = yield* Ref.make(false);
+  interface PriorityGate {
+    readonly priorityId: EnvironmentId;
+    readonly opened: Deferred.Deferred<void>;
+    timer: Fiber.Fiber<void> | undefined;
+  }
+
+  let priorityEnvironmentId: EnvironmentId | null = Option.getOrNull(initialPriority);
+  let priorityGateArmed = true;
+  let activeGate: PriorityGate | null = null;
+
+  const openGate = Effect.fnUntraced(function* (gate: PriorityGate) {
+    if (activeGate === gate) activeGate = null;
+    yield* Deferred.succeed(gate.opened, undefined);
+    const timer = gate.timer;
+    gate.timer = undefined;
+    if (timer !== undefined) yield* Fiber.interrupt(timer);
+  });
+
+  const tryArmPriorityGate = Effect.fnUntraced(function* () {
+    const targetPriorityId = priorityEnvironmentId;
+    if (activeGate !== null || !priorityGateArmed || targetPriorityId === null) return;
+    const currentEntries = yield* SubscriptionRef.get(entries);
+    const priorityEntry = currentEntries.get(targetPriorityId);
+    if (
+      currentEntries.size <= 1 ||
+      priorityEntry === undefined ||
+      !priorityEntry.enabled ||
+      priorityEntry.unsupportedReason !== undefined ||
+      priorityEntry.target._tag === "PrimaryConnectionTarget"
+    ) {
+      return;
+    }
+    const existingScope = (yield* SubscriptionRef.get(serviceScopes)).get(targetPriorityId);
+    if (existingScope !== undefined) {
+      const { phase } = yield* SubscriptionRef.get(existingScope.supervisor.state);
+      if (phase === "connected" || phase === "blocked" || phase === "available") return;
+      if (phase === "offline" && (yield* connectivity.status) === "offline") return;
+    } else if (!(yield* Ref.get(started)) || (yield* connectivity.status) === "offline") {
+      return;
+    }
+    const opened = yield* Deferred.make<void>();
+    if (activeGate !== null || !priorityGateArmed || priorityEnvironmentId !== targetPriorityId) {
+      return;
+    }
+    priorityGateArmed = false;
+    const gate: PriorityGate = {
+      priorityId: targetPriorityId,
+      opened,
+      timer: undefined,
+    };
+    activeGate = gate;
+    gate.timer = yield* Effect.sleep(PRIORITY_HEAD_START_MS).pipe(
+      Effect.andThen(
+        Effect.suspend(() => {
+          gate.timer = undefined;
+          return openGate(gate);
+        }),
+      ),
+      Effect.interruptible,
+      Effect.forkIn(registryScope),
+    );
+  });
 
   const withLeaseLock = <A, E, R>(
     environmentId: EnvironmentId,
@@ -402,6 +495,7 @@ export const make = Effect.gen(function* () {
     next.delete(environmentId);
     yield* SubscriptionRef.set(serviceScopes, next);
     yield* Scope.close(lease.scope, Exit.void);
+    if (activeGate?.priorityId === environmentId) yield* openGate(activeGate);
   });
 
   const rememberConnectedRoute = Effect.fn("EnvironmentRegistry.rememberConnectedRoute")(function* (
@@ -441,6 +535,26 @@ export const make = Effect.gen(function* () {
           const initialPreferredRouteId = Option.fromUndefinedOr(
             (yield* Ref.get(lastConnectedRoutes)).get(environmentId),
           );
+          const scheduledDriver = ConnectionDriver.ConnectionDriver.of({
+            preflight: driver.preflight,
+            checkHost: driver.checkHost,
+            connect: Effect.fnUntraced(function* (connectEntry, reportProgress, options) {
+              if (connectEntry.target._tag !== "PrimaryConnectionTarget") {
+                for (;;) {
+                  if (activeGate === null) yield* tryArmPriorityGate();
+                  const gate = activeGate;
+                  if (gate === null) break;
+                  if (gate.priorityId === environmentId) {
+                    return yield* driver
+                      .connect(connectEntry, reportProgress, options)
+                      .pipe(Effect.ensuring(openGate(gate)));
+                  }
+                  yield* Deferred.await(gate.opened);
+                }
+              }
+              return yield* driver.connect(connectEntry, reportProgress, options);
+            }),
+          });
           const supervisor = yield* EnvironmentSupervisor.make(entry, {
             // Seed the intent to avoid publishing a false switched-off state
             // before an enabled, compatible environment starts connecting.
@@ -451,7 +565,7 @@ export const make = Effect.gen(function* () {
             rememberConnectedRoute: (routeId) => rememberConnectedRoute(environmentId, routeId),
           }).pipe(
             Effect.provideService(Connectivity.Connectivity, connectivity),
-            Effect.provideService(ConnectionDriver.ConnectionDriver, driver),
+            Effect.provideService(ConnectionDriver.ConnectionDriver, scheduledDriver),
             Effect.provideService(ConnectionWakeups.ConnectionWakeups, wakeups),
             Scope.provide(scope),
             Effect.onError(() => Scope.close(scope, Exit.void)),
@@ -462,10 +576,22 @@ export const make = Effect.gen(function* () {
             return next;
           });
           yield* SubscriptionRef.changes(supervisor.state).pipe(
-            Stream.runForEach((state) =>
-              state.phase === "blocked" && state.lastFailure?.reason === "unsupported"
-                ? setCompatibility(environmentId, state.lastFailure)
-                : Effect.void,
+            Stream.runForEach(
+              Effect.fnUntraced(function* (state) {
+                if (state.phase === "blocked" && state.lastFailure?.reason === "unsupported") {
+                  yield* setCompatibility(environmentId, state.lastFailure);
+                }
+                if (environmentId === priorityEnvironmentId && state.phase === "connected") {
+                  priorityGateArmed = true;
+                } else if (
+                  activeGate?.priorityId === environmentId &&
+                  (state.phase === "blocked" ||
+                    state.phase === "available" ||
+                    state.phase === "offline")
+                ) {
+                  yield* openGate(activeGate);
+                }
+              }),
             ),
             Effect.forkIn(scope),
           );
@@ -585,8 +711,13 @@ export const make = Effect.gen(function* () {
     if (yield* Ref.getAndSet(started, true)) {
       return;
     }
+    const persistedIds = [...persistedRoutesByEnvironment.keys()];
+    const ids =
+      priorityEnvironmentId !== null && persistedRoutesByEnvironment.has(priorityEnvironmentId)
+        ? [priorityEnvironmentId, ...persistedIds.filter((id) => id !== priorityEnvironmentId)]
+        : persistedIds;
     yield* Effect.forEach(
-      persistedRoutesByEnvironment.keys(),
+      ids,
       (environmentId) =>
         acquireSupervisor(environmentId).pipe(
           Effect.catchTags({ EnvironmentNotRegisteredError: () => Effect.void }),
@@ -1276,10 +1407,26 @@ export const make = Effect.gen(function* () {
 
   const retryNow = (environmentId: EnvironmentId) =>
     acquireSupervisor(environmentId).pipe(
-      Effect.flatMap((supervisor) => supervisor.retryNow),
+      Effect.flatMap((supervisor) =>
+        (activeGate !== null && activeGate.priorityId !== environmentId
+          ? openGate(activeGate)
+          : Effect.void
+        ).pipe(Effect.andThen(supervisor.retryNow)),
+      ),
       Effect.catchTags({ EnvironmentNotRegisteredError: () => Effect.void }),
       Effect.withSpan("EnvironmentRegistry.retryNow"),
     );
+
+  const setPriorityEnvironment = Effect.fn("EnvironmentRegistry.setPriorityEnvironment")(function* (
+    environmentId: EnvironmentId | null,
+  ) {
+    const previous = priorityEnvironmentId;
+    priorityEnvironmentId = environmentId;
+    if (environmentId !== previous) priorityGateArmed = true;
+    if (activeGate !== null && activeGate.priorityId !== environmentId) {
+      yield* openGate(activeGate);
+    }
+  });
   const setEnabled = Effect.fn("EnvironmentRegistry.setEnabled")(function* (
     environmentId: EnvironmentId,
     enabled: boolean,
@@ -1399,12 +1546,19 @@ export const make = Effect.gen(function* () {
       ),
     ),
   );
+  yield* Effect.addFinalizer(() => (activeGate === null ? Effect.void : openGate(activeGate)));
   // Mobile reports the status again on every foreground, mostly unchanged.
   yield* connectivity.changes.pipe(
-    Stream.runForEach((status) =>
-      SubscriptionRef.updateSome(networkStatus, (current) =>
-        current === status ? Option.none() : Option.some(status),
-      ),
+    Stream.runForEach(
+      Effect.fnUntraced(function* (status) {
+        if (status === "offline") {
+          priorityGateArmed = true;
+          if (activeGate !== null) yield* openGate(activeGate);
+        }
+        yield* SubscriptionRef.updateSome(networkStatus, (current) =>
+          current === status ? Option.none() : Option.some(status),
+        );
+      }),
     ),
     Effect.forkScoped,
   );
@@ -1466,6 +1620,7 @@ export const make = Effect.gen(function* () {
     followServerLabel,
     removeRelayEnvironments,
     retryNow,
+    setPriorityEnvironment,
     setEnabled,
     setPinned,
     setCompatibility,

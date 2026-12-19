@@ -3,6 +3,7 @@ import {
   scopeProjectRef,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import { createBrowserHistory, createHashHistory } from "@tanstack/react-router";
@@ -26,6 +27,11 @@ import { startThreadNotifications } from "./components/ThreadNotificationCoordin
 import { startGitHubStarPromptSync } from "./components/GitHubStarPrompt";
 import { startAgentOpenedPreviews } from "./components/preview/agentOpenedPreviews";
 import { startMainAppLocationTracking } from "./components/sidebar/mainAppLocation";
+import {
+  readRouterPriorityEnvironment,
+  setWebPriorityEnvironmentReader,
+} from "./connection/priorityEnvironment";
+import { isGuestPage } from "./guestPage";
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "./branding";
 import { resolveServerBackedAppDisplayName, resolveWindowTitle } from "./branding.logic";
 import { isElectron } from "./env";
@@ -273,6 +279,21 @@ function startThreadOverlayRetention(router: AppRouter): void {
   });
 }
 
+function startPriorityEnvironmentTracking(router: AppRouter): void {
+  if (isGuestPage()) return;
+  const read = () => readRouterPriorityEnvironment(router);
+  setWebPriorityEnvironmentReader(read);
+  let lastEnvironmentId = read();
+  router.subscribe("onResolved", () => {
+    const next = read();
+    if (next === lastEnvironmentId) return;
+    lastEnvironmentId = next;
+    void runAtomCommand(appAtomRegistry, environmentCatalog.setPriorityEnvironment, next, {
+      reportFailure: false,
+    });
+  });
+}
+
 /**
  * Starts every app-lifetime service once, before the first render, and returns the router.
  * They run for the life of the page, so their disposers are dropped here.
@@ -283,6 +304,8 @@ export function startAppServices(): AppRouter {
 
   // Electron loads the app from a file-backed shell, so hash history avoids path resolution issues.
   const router = getRouter(isElectron ? createHashHistory() : createBrowserHistory());
+  // Registered before any service builds connectionAtomRuntime so initial startup reads the router.
+  startPriorityEnvironmentTracking(router);
 
   if (isElectron) {
     syncDocumentElectronPlatformClasses(navigator.platform);

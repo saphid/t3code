@@ -51,6 +51,7 @@ import {
   openNewChatWithDraft,
   recordRootNavigationState,
   syncComposeTabVisibility,
+  syncPriorityEnvironment,
 } from "./navigation/rootNavigation.ts";
 import { SplitEmptyDetail } from "./navigation/SplitEmptyDetail.tsx";
 import { subscribeTabSplitLayout } from "./navigation/splitView.ts";
@@ -178,11 +179,13 @@ export function App() {
     const stopAgentRowLayout = installAgentThreadRowLayout();
     const stopMovedThreadDrafts = installMovedThreadDrafts();
     const stopIdleThreadPages = installIdleThreadPages();
+    const stopPrioritySync = appAtomRegistry.subscribe(preferencesAtom, syncPriorityEnvironment);
     return () => {
       stopMovedThreadDrafts();
       stopIdleThreadPages();
       stopDraftFlush();
       stopAgentRowLayout();
+      stopPrioritySync();
       stopShortcuts();
       stopIntents();
       stopShares();

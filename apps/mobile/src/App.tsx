@@ -20,6 +20,9 @@ import {
   type NavigationState,
 } from "@react-navigation/native";
 import { pipe } from "effect/Function";
+import { AsyncResult } from "effect/reactivity";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
@@ -30,6 +33,7 @@ import { useAuth } from "@clerk/expo";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { subscribeMovedThreadDrafts } from "@t3tools/client-runtime/state/peerLinks";
 import { environmentCatalog } from "./connection/catalog";
+import { asEnvironmentId, preferredEnvironmentIdFromPreferences } from "./connection/runtime";
 import { AccountSheetHost } from "./features/layout/account-presentation";
 import { CloudAuthProvider } from "./features/cloud/CloudAuthProvider";
 import { prepareNativeShowcaseCapture } from "./features/showcase/nativeShowcaseScene";
@@ -57,6 +61,7 @@ import { installAgentThreadRowLayout } from "./features/threads/agentThreadRowLa
 import { RootStack, rootPathnameFromState, workspaceLocationFromState } from "./Stack";
 import { I18nProvider } from "./i18n/I18nProvider";
 import { appAtomRegistry } from "./state/atom-registry";
+import { mobilePreferencesAtom } from "./state/preferences";
 import {
   moveComposerDraftContent,
   subscribeComposerDraftModelReconciliation,
@@ -227,8 +232,35 @@ function linkToAppPath(href: string): void {
 
 const Navigation = createStaticNavigation(RootStack);
 
+let lastPriorityEnvironmentId: EnvironmentId | null | undefined;
+
+function syncPriorityEnvironment(state: NavigationState | undefined): void {
+  let next: EnvironmentId | null = null;
+  if (state !== undefined) {
+    for (let i = Math.min(state.index, state.routes.length - 1); i >= 0 && next === null; i -= 1) {
+      next = asEnvironmentId(
+        (state.routes[i]?.params as Readonly<Record<string, unknown>> | undefined)?.environmentId,
+      );
+    }
+  }
+  if (next === null) {
+    const prefsResult = appAtomRegistry.get(mobilePreferencesAtom);
+    // Keep the startup priority loaded by EnvironmentRegistry until preferences hydrate.
+    if (AsyncResult.isInitial(prefsResult)) return;
+    next = AsyncResult.isSuccess(prefsResult)
+      ? preferredEnvironmentIdFromPreferences(prefsResult.value)
+      : null;
+  }
+  if (next === lastPriorityEnvironmentId) return;
+  lastPriorityEnvironmentId = next;
+  void runAtomCommand(appAtomRegistry, environmentCatalog.setPriorityEnvironment, next, {
+    reportFailure: false,
+  });
+}
+
 function handleNavigationStateChange(state: NavigationState | undefined): void {
   recordWorkspaceSelections(state);
+  syncPriorityEnvironment(state);
   presentPendingIncomingShare();
   resolvePendingNewTaskPromptLink(state);
   resolvePendingThreadPromptLink(state);
@@ -296,6 +328,11 @@ const appServiceDisposers = [
   installAppShortcuts(linkToAppPath),
   installAppUpdateChecks(),
   installShowcaseCapture(rootPathnameFromState),
+  appAtomRegistry.subscribe(mobilePreferencesAtom, () => {
+    syncPriorityEnvironment(
+      rootNavigationRef.isReady() ? rootNavigationRef.getRootState() : undefined,
+    );
+  }),
 ];
 disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
   for (const dispose of appServiceDisposers) dispose();

@@ -7,7 +7,11 @@ import {
   BoundedThreadSnapshotLoader,
   ThreadHistoryController,
 } from "@t3tools/client-runtime/state/threads";
+import { EnvironmentId } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 import { Platform } from "nitro-ui-core";
 
@@ -17,6 +21,7 @@ import { platformFetch } from "../platform/globals.ts";
 import { t3Platform } from "../platform/native.ts";
 import { markStartupPhase, startupTraceIsActive } from "../platform/startupTrace.ts";
 import * as NitroWebSocket from "../platform/webSocket.ts";
+import { readPreferences } from "../state/preferences.ts";
 import * as BackgroundActivity from "./backgroundActivity.ts";
 import * as ConnectionPlatform from "./platform.ts";
 import * as Relay from "./relay.ts";
@@ -30,6 +35,7 @@ const tracedConnectionRequests = new Map([
   ["/api/orchestration/shell", "HTTP shell snapshot"],
 ]);
 
+const isEnvironmentId = Schema.is(EnvironmentId);
 const relayOrigin = new URL(RELAY_URL).origin;
 const relayConnectPath = /^\/v1\/environments\/[^/]+\/connect$/;
 let tracedRequestCount = 0;
@@ -179,6 +185,14 @@ const layerConnection = layerClientState.pipe(
       ...serverConfigOptions,
       directWebSocketHeaders: true,
       pingInterval: "10 seconds",
+      initialPriorityEnvironment: Effect.sync(() => {
+        const prefs = readPreferences();
+        const candidate =
+          prefs.threadListFilters.environmentId ?? prefs.lastThreadProject?.environmentId ?? null;
+        return Option.fromNullishOr(
+          typeof candidate === "string" && isEnvironmentId(candidate) ? candidate : null,
+        );
+      }),
       onInitialConfig: () => markStartupPhase("Initial server config decoded"),
     }),
   ),

@@ -1,6 +1,8 @@
 import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts";
 import { describe, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 
+import { PRIORITY_HEAD_START_MS } from "../src/connection/registry.ts";
 import * as Story from "../testkit/story/Story.ts";
 
 const { Auth, Connection } = Story;
@@ -886,6 +888,69 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
         Story.Client.awaitPhase(setupTimeoutBox, "offline"),
         Connection.setOAuthTokenBehavior(setupTimeoutBox, "ok"),
         Story.Network.setStatus("online"),
+      );
+    },
+  );
+
+  it.effect(
+    "prioritizes the viewed environment on startup and reconnect without blocking others when unreachable or already live",
+    () => {
+      const bg = Story.Host.define("env-priority-bg", {
+        label: "Background Box",
+        httpBaseUrl: "https://bg-priority.example.test",
+      });
+      const viewed = Story.Host.define("env-priority-viewed", {
+        label: "Viewed Box",
+        httpBaseUrl: "https://viewed-priority.example.test",
+      });
+
+      return Story.make({
+        name: "viewed-environment-startup-and-reconnect-priority",
+        hosts: [bg, viewed],
+      })(
+        Story.Client.registerBearer(bg),
+        Story.Client.registerBearer(viewed),
+        Story.Client.awaitConnected(bg, { minGeneration: 1 }),
+        Story.Client.awaitConnected(viewed, { minGeneration: 1 }),
+
+        // Restart with viewed environment prioritized: background waits until viewed connects.
+        Connection.remember(bg),
+        Connection.setEndpoint(viewed, { socketOpenDelay: "200 millis" }),
+        Story.do("restart prioritizing viewed", (state) =>
+          state.restart({
+            initialPriorityEnvironment: Effect.succeedSome(viewed.environmentId),
+          }),
+        ),
+        Story.settle(),
+        Connection.expectTransport(viewed, { socketCount: 2 }),
+        Connection.expectTransport(bg, { socketCountUnchanged: true }),
+        Story.advance("200 millis"),
+        Story.Client.awaitConnected(viewed, { minGeneration: 1 }),
+        Story.Client.awaitConnected(bg, { minGeneration: 1 }),
+
+        // Unreachable viewed environment only holds others for the fixed head start.
+        Connection.remember(bg),
+        Connection.setEndpoint(viewed, { socketOpenDelay: null, httpSilent: true }),
+        Story.do("restart with silent viewed", (state) =>
+          state.restart({
+            initialPriorityEnvironment: Effect.succeedSome(viewed.environmentId),
+          }),
+        ),
+        Story.settle(),
+        Connection.expectTransport(bg, { socketCountUnchanged: true }),
+        Story.advance(`${PRIORITY_HEAD_START_MS} millis`),
+        Story.Client.awaitConnected(bg, { minGeneration: 1 }),
+
+        // Wakeup when viewed stayed connected lets dropped background reconnect immediately.
+        Connection.setEndpoint(viewed, { httpSilent: false }),
+        Story.Client.retryNow(viewed),
+        Story.Client.awaitConnected(viewed, { minGeneration: 1 }),
+        Story.Host.dropSockets(bg, { code: 1012 }),
+        Story.Client.awaitPhase(bg, "backoff"),
+        Story.Network.wakeup("network-changed"),
+        Story.settle(),
+        Story.Client.awaitConnected(bg, { minGeneration: 2 }),
+        Story.Client.expectConnected(viewed, { generation: 1 }),
       );
     },
   );

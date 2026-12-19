@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   EnvironmentId,
   ProjectId,
@@ -8,6 +9,7 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
+import * as Schema from "effect/Schema";
 import { msg } from "gt-i18n";
 import type { ComponentRef } from "react";
 import { Platform } from "nitro-ui-core";
@@ -28,6 +30,7 @@ import { selectForgeList } from "../features/forge/forgeList.tsx";
 import type { TabRoutes } from "../routes.ts";
 import { environmentCatalog, environmentPresentations } from "../state/environments.ts";
 import { beginNewChat } from "../state/newChat.ts";
+import { readPreferences } from "../state/preferences.ts";
 import { appAtomRegistry } from "../state/registry.ts";
 import { environmentProjects, environmentThreadShells } from "../state/threads.ts";
 import { setComposeTabHidden } from "../ui/uikit.ts";
@@ -649,6 +652,33 @@ export function openAppLink(link: AppLink): void {
   }
 }
 
+const isEnvironmentId = Schema.is(EnvironmentId);
+let lastPriorityEnvironmentId: EnvironmentId | null | undefined;
+
+function toEnvironmentId(value: unknown): EnvironmentId | null {
+  return typeof value === "string" && isEnvironmentId(value) ? value : null;
+}
+
+export function syncPriorityEnvironment(): void {
+  const route = container?.getCurrentRoute();
+  const activeTab = activeTabEntry()?.name;
+  const splitDetail =
+    activeTab === undefined
+      ? null
+      : (appAtomRegistry.get(selectedSplitDetailsAtom)[activeTab] ?? null);
+  const prefs = readPreferences();
+  const next =
+    toEnvironmentId(route ? routeParams(route).environmentId : null) ??
+    toEnvironmentId(splitDetail?.params.environmentId) ??
+    toEnvironmentId(prefs.threadListFilters.environmentId) ??
+    toEnvironmentId(prefs.lastThreadProject?.environmentId);
+  if (next === lastPriorityEnvironmentId) return;
+  lastPriorityEnvironmentId = next;
+  void runAtomCommand(appAtomRegistry, environmentCatalog.setPriorityEnvironment, next, {
+    reportFailure: false,
+  });
+}
+
 /** App's NavigationContainer `onStateChange`: suppresses foreground banners, tracks split selection & resolves prompt links. */
 export function recordRootNavigationState(): void {
   const route = container?.getCurrentRoute();
@@ -697,6 +727,7 @@ export function recordRootNavigationState(): void {
       ? `/threads/${encodeURIComponent(threadRef.environmentId)}/${encodeURIComponent(threadRef.threadId)}`
       : undefined;
   t3Platform().setForegroundSuppressedDeepLink(onScreen);
+  syncPriorityEnvironment();
 
   resolvePendingNewTaskPromptLink(promptLinkNav);
   resolvePendingThreadPromptLink(isThreadOnActiveStack);

@@ -228,6 +228,13 @@ export function createEnvironmentCatalogAtoms<R, E>(
         Effect.flatMap((registry) => registry.retryNow(environmentId)),
       ),
   });
+  const setPriorityEnvironment = createRuntimeCommand(runtime, {
+    label: "environment-catalog:set-priority-environment",
+    execute: (environmentId: EnvironmentIdType | null) =>
+      EnvironmentRegistry.EnvironmentRegistry.pipe(
+        Effect.flatMap((registry) => registry.setPriorityEnvironment(environmentId)),
+      ),
+  });
   const checkHttpOrigin = createCheckHttpOriginCommand(runtime);
 
   return {
@@ -245,6 +252,7 @@ export function createEnvironmentCatalogAtoms<R, E>(
     reorderRoutes,
     removeRelayEnvironments,
     retryNow,
+    setPriorityEnvironment,
     checkHttpOrigin,
     setEnabled,
     setPinned,

@@ -1,3 +1,4 @@
+import type { EnvironmentId } from "@t3tools/contracts";
 import type { RelayEnvironmentStatusResponse } from "@t3tools/contracts/relay";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -192,6 +193,7 @@ const adoptDiscoveredEnvironments = Effect.fn("connection.adoptDiscoveredEnviron
 export type ConnectionLayerOptions = RpcSession.RpcSessionOptions &
   RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorizationOptions & {
     readonly routeOrder?: ConnectionDriver.RouteOrder;
+    readonly initialPriorityEnvironment?: Effect.Effect<Option.Option<EnvironmentId>>;
   };
 
 export function layerWithOptions(options: ConnectionLayerOptions) {
@@ -204,7 +206,18 @@ export function layerWithOptions(options: ConnectionLayerOptions) {
       ),
     ),
   );
-  const layerRegistry = EnvironmentRegistry.layer.pipe(Layer.provide(layerDriver));
+  const layerRegistry =
+    options.initialPriorityEnvironment === undefined
+      ? EnvironmentRegistry.layer.pipe(Layer.provide(layerDriver))
+      : EnvironmentRegistry.layer.pipe(
+          Layer.provide(layerDriver),
+          Layer.provide(
+            Layer.succeed(
+              EnvironmentRegistry.InitialPriorityEnvironment,
+              options.initialPriorityEnvironment,
+            ),
+          ),
+        );
   const layerOnboarding = ConnectionOnboarding.layer.pipe(Layer.provide(layerRegistry));
   const layerConnectionServices = Layer.mergeAll(
     layerRegistry,

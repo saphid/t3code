@@ -25,6 +25,11 @@ consume the runtime. Keeping retry and session ownership here prevents competing
   environment. An involuntary disconnect keeps the registration and cached projections; explicit
   removal closes the scope and clears credentials, caches, and drafts. Cloud-account changes apply
   only to relay registrations and must never discard directly paired environments.
+- On startup and network-change reconnects, the registry gives the viewed environment a bounded
+  head start ahead of other remote environments, releasing the rest as soon as its connect attempt
+  finishes or the head start elapses. Supervisors are still acquired eagerly so cached shells
+  hydrate immediately, and primary loopback environments bypass the gate. Clients supply the viewed
+  environment from existing route and preference state rather than a setting.
 - The [connection layer](../../packages/client-runtime/src/connection/layer.ts) saves every
   compatible environment the T3 Connect account lists, so clients connect to all of them without
   a manual step. It never adds a T3 Connect route to an environment saved over another route. The
