@@ -5,7 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Runtime from "effect/Runtime";
 import * as Schema from "effect/Schema";
-import { Command, GlobalFlag } from "effect/cli";
+import { Command, Flag, GlobalFlag } from "effect/cli";
 import * as CliError from "effect/cli/CliError";
 
 import { awaitServiceLauncherStop } from "../cloud/serviceLauncherClient.ts";
@@ -35,7 +35,7 @@ class IncompatibleDatabaseError extends Schema.TaggedError<IncompatibleDatabaseE
 
 // Untraced: a span that lasts the whole process would parent everything the server does.
 const runServerCommand = Effect.fnUntraced(function* (
-  flags: CliServerFlags,
+  flags: CliServerFlags & { readonly gatewayConfig?: Option.Option<string> },
   options?: {
     readonly startupPresentation?: ServerConfig.StartupPresentation;
     readonly forceAutoBootstrapProjectFromCwd?: boolean;
@@ -48,7 +48,18 @@ const runServerCommand = Effect.fnUntraced(function* (
   );
   const logLevel = yield* GlobalFlag.LogLevel;
   const selectAutomaticPort = yield* AutomaticPort.make.pipe(Effect.provide(ProcessRunner.layer));
-  const config = yield* resolveServerConfig(flags, logLevel, { ...options, selectAutomaticPort });
+  const resolved = yield* resolveServerConfig(flags, logLevel, { ...options, selectAutomaticPort });
+  let config = resolved;
+  if (flags.gatewayConfig && Option.isSome(flags.gatewayConfig)) {
+    if (resolved.mode !== "web" || resolved.devUrl || resolved.privateNetworkOnly) {
+      return yield* new CliError.UserError({
+        cause:
+          "Use --gateway-config with a production web server and an explicit --host instead of --lan.",
+      });
+    }
+    const GatewayConfig = yield* Effect.promise(() => import("../gateway/config.ts"));
+    config = { ...resolved, gatewayConfig: yield* GatewayConfig.read(flags.gatewayConfig.value) };
+  }
   // Stored project roots are trimmed, so bootstrapping here could open a sibling instead.
   if (config.autoBootstrapProjectFromCwd && config.cwd !== config.cwd.trimEnd()) {
     return yield* new CliError.UserError({
@@ -103,7 +114,15 @@ export const startCommand = Command.make("start", { ...sharedServerCommandFlags 
 // Serve never bootstraps a project, so it does not offer the flag that asks for one.
 const { autoBootstrapProjectFromCwd: _, ...serveCommandFlags } = sharedServerCommandFlags;
 
-export const serveCommand = Command.make("serve", serveCommandFlags).pipe(
+export const serveCommand = Command.make("serve", {
+  ...serveCommandFlags,
+  gatewayConfig: Flag.String("gateway-config").pipe(
+    Flag.withDescription(
+      "Absolute path to a trusted JSON file for forwarding or publishing private hosts over HTTPS.",
+    ),
+    Flag.optional,
+  ),
+}).pipe(
   Command.withShortDescription("Run T3 Code in this terminal, with no browser."),
   Command.withDescription(
     "Run T3 Code in this terminal without opening a browser, and print pairing details. The background service runs this too, without printing them: pair with `t3 pair`. To set up access from your other devices, run `t3 up`.",

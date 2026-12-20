@@ -418,6 +418,12 @@ const layerHttpServer = Layer.unwrap(
     const migrationProgress = yield* DatabaseMigrationProgress.DatabaseMigrationProgress;
     // Before binding: a host the policy does not allow must never listen, not even briefly.
     const policy = yield* ManagedPolicy.ManagedPolicy;
+    if (config.gatewayConfig && !ManagedLimits.allowsRemoteClients(policy)) {
+      return yield* ManagedLimits.refuseRemoteClients(
+        policy,
+        "so private-host gateways cannot run",
+      );
+    }
     const bindHost = yield* ManagedLimits.checkServerReachability(policy, {
       authPolicy: EnvironmentAuthPolicy.resolveServerAuthPolicy(config),
       host: config.host,
@@ -457,7 +463,20 @@ const layerHttpServer = Layer.unwrap(
           Layer.provideMerge(layerListen),
         )
       : layerListen;
-    return layerServe.pipe(Layer.merge(layerSpawner), Layer.merge(layerFileSystem));
+    const gateway = config.gatewayConfig;
+    const layerGateway = gateway
+      ? Layer.effectDiscard(
+          Effect.gen(function* () {
+            const Gateway = yield* Effect.promise(() => import("./gateway/transport.ts"));
+            yield* Gateway.start(gateway, httpServer!);
+          }),
+        )
+      : Layer.empty;
+    return layerGateway.pipe(
+      Layer.provideMerge(layerServe),
+      Layer.merge(layerSpawner),
+      Layer.merge(layerFileSystem),
+    );
   }),
 ).pipe(
   Layer.provide(ManagedPolicy.layer),
