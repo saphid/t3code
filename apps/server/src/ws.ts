@@ -258,6 +258,7 @@ import * as TerminalManager from "./terminal/Manager.ts";
 import { makePrepareTerminalLaunch } from "./workspace/restoreMissingWorktree.ts";
 import { terminalOutputStream, withOutputWindow } from "./terminal/OutputProtocol.ts";
 import {
+  decodeSocketUploads,
   encodeSocketFrames,
   offersPerMessageDeflate,
   selectSocketFrameCodec,
@@ -349,10 +350,12 @@ import * as RelayClient from "@t3tools/shared/relayClient";
 import {
   parseSocketFrameCodecs,
   SOCKET_FRAME_CODECS_QUERY_PARAM,
+  SOCKET_UPLOAD_QUERY_PARAM,
 } from "@t3tools/shared/socketFrameCodec";
 import {
   parseSocketAckWindow,
   SOCKET_ACK_WINDOW_QUERY_PARAM,
+  SOCKET_COLUMNS_QUERY_PARAM,
   SOCKET_FRAME_PARTS_QUERY_PARAM,
   splitLargeSocketFrames,
 } from "@t3tools/shared/socketFrameParts";
@@ -2997,8 +3000,11 @@ export const layerAuthAccessWsRpc = (currentSessionId: AuthSessionId) =>
     }),
   );
 
+const SocketColumns = Context.Reference<boolean>("ws/SocketColumns", { defaultValue: () => false });
+
 export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
   Effect.gen(function* () {
+    const socketColumns = yield* SocketColumns;
     const sql = yield* SqlClient.SqlClient;
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
     const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
@@ -3032,7 +3038,7 @@ export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
             ...family,
             ...(input.compactShell === true ? { compactShell: true as const } : {}),
             ...(input.compactIds === true ? { idTable: true as const } : {}),
-            ...(input.acceptColumns === true ? { columns: true as const } : {}),
+            ...(socketColumns || input.acceptColumns === true ? { columns: true as const } : {}),
           })),
         ),
       [ORCHESTRATION_V2_WS_METHODS.getThreadProjection]: (input) => {
@@ -3146,12 +3152,19 @@ export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
         );
       },
       [ORCHESTRATION_V2_WS_METHODS.subscribeShell]: (input) =>
-        Stream.unwrap(subscribeOrchestrationV2Shell(input)),
+        Stream.unwrap(
+          subscribeOrchestrationV2Shell(socketColumns ? { ...input, acceptColumns: true } : input),
+        ),
       [ORCHESTRATION_V2_WS_METHODS.subscribeThread]: (input) =>
         Stream.unwrap(
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(threadViewers.view(input.threadId)),
-            Effect.andThen(subscribeOrchestrationV2Thread(input, providers.preloadAdapter)),
+            Effect.andThen(
+              subscribeOrchestrationV2Thread(
+                socketColumns ? { ...input, acceptColumns: true } : input,
+                providers.preloadAdapter,
+              ),
+            ),
           ),
         ),
       [ORCHESTRATION_V2_WS_METHODS.subscribeCommandOutput]: (input) =>
@@ -3368,6 +3381,7 @@ const layerWsRpc = (
     layerTerminalWsRpc,
     Layer.effectContext(
       Effect.gen(function* () {
+        const socketColumns = yield* SocketColumns;
         const currentSessionId = currentSession.sessionId;
         const sql = yield* SqlClient.SqlClient;
         const threadManagement = yield* ThreadManagementService.ThreadManagementService;
@@ -3621,7 +3635,7 @@ const layerWsRpc = (
               threads: threads.archivedThreads,
               ...(input.compactShell === true ? { compactShell: true as const } : {}),
               ...(input.compactIds === true ? { idTable: true as const } : {}),
-              ...(input.acceptColumns === true ? { columns: true as const } : {}),
+              ...(socketColumns || input.acceptColumns === true ? { columns: true as const } : {}),
             } as const;
           },
           Effect.mapError(
@@ -3757,7 +3771,9 @@ const layerWsRpc = (
                 ...page,
                 ...(input.compactShell === true ? { compactShell: true as const } : {}),
                 ...(input.compactIds === true ? { idTable: true as const } : {}),
-                ...(input.acceptColumns === true ? { columns: true as const } : {}),
+                ...(socketColumns || input.acceptColumns === true
+                  ? { columns: true as const }
+                  : {}),
               })),
               Effect.mapError(
                 (cause) =>
@@ -5165,12 +5181,17 @@ export const makeWsRoute = <E, R>(
       const rpcWebSocketHttpEffect = yield* Effect.gen(function* () {
         const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
         yield* startRpcServer(connection).pipe(
+          Effect.provideService(
+            SocketColumns,
+            url.value.searchParams.get(SOCKET_COLUMNS_QUERY_PARAM) === "1",
+          ),
           Effect.provideService(RpcServer.Protocol, withOutputWindow(protocol, { ackWindow })),
           Effect.forkScoped,
         );
         return httpEffect;
       }).pipe(Effect.provide(RpcSerialization.layerJson));
       const splitFrames = url.value.searchParams.has(SOCKET_FRAME_PARTS_QUERY_PARAM);
+      const deflateUploads = url.value.searchParams.get(SOCKET_UPLOAD_QUERY_PARAM) === "deflate";
       const framedRpcWebSocketHttpEffect = rpcWebSocketHttpEffect.pipe(
         Effect.provideService(
           HttpServerRequest.HttpServerRequest,
@@ -5181,8 +5202,9 @@ export const makeWsRoute = <E, R>(
               // Parts are split from the text and then compressed one by one, so a part still
               // bounds what one frame costs a slow link and what one compression call costs.
               value: Effect.map(request.upgrade, (upgraded) => {
+                const incoming = deflateUploads ? decodeSocketUploads(upgraded) : upgraded;
                 const socket =
-                  frameCodec === undefined ? upgraded : encodeSocketFrames(upgraded, frameCodec);
+                  frameCodec === undefined ? incoming : encodeSocketFrames(incoming, frameCodec);
                 return withSocketHeartbeat(splitFrames ? splitLargeSocketFrames(socket) : socket);
               }),
             },

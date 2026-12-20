@@ -17,6 +17,9 @@ import {
 import { KEYBINDINGS_DEFAULTS_DIGEST } from "@t3tools/shared/keybindings";
 import {
   decodeSocketFrames,
+  encodeSocketUploads,
+  loadUploadDeflate,
+  SOCKET_UPLOAD_QUERY_PARAM,
   SOCKET_FRAME_CODECS_QUERY_PARAM,
 } from "@t3tools/shared/socketFrameCodec";
 import {
@@ -24,6 +27,7 @@ import {
   joinSocketFrameParts,
   SOCKET_ACK_WINDOW_QUERY_PARAM,
   SOCKET_BYTE_WINDOWED_STREAMS,
+  SOCKET_COLUMNS_QUERY_PARAM,
   SOCKET_FRAME_PARTS_QUERY_PARAM,
 } from "@t3tools/shared/socketFrameParts";
 import * as Cause from "effect/Cause";
@@ -50,10 +54,11 @@ import * as RpcClientError from "effect/rpc/RpcClientError";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Socket from "effect/socket/Socket";
 
-import { compactWireEnabled, savedCompactWireApplied } from "./compactWire.ts";
+import { type CompactSyncSnapshot, makeCompactSyncCounters } from "./compactWire.ts";
 import { makeWsRpcProtocolClient, PING_TIMEOUT, type WsRpcProtocolClient } from "./protocol.ts";
 import {
   availableSocketFrameDecoders,
+  hasFailedSocketFrameCodec,
   markSocketFrameCodecFailed,
   offeredSocketFrameCodecs,
   SocketZstdDecoder,
@@ -316,6 +321,7 @@ export interface RpcSession {
   readonly probe: Effect.Effect<void, ConnectionAttemptError>;
   /** Frames received so far: proof the socket is alive that needs no reply. */
   readonly inboundFrames: Effect.Effect<number>;
+  readonly compactSyncSnapshot?: () => CompactSyncSnapshot;
   /** Whether a request went out after the last frame came in. */
   readonly awaitingReply: Effect.Effect<boolean>;
   /** Wakes the supervisor on the first request after a frame, including one already sent. */
@@ -529,7 +535,6 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
   };
 
   const connect = Effect.fnUntraced(function* (connection: PreparedConnection) {
-    yield* savedCompactWireApplied;
     const serverConfigInput = serverConfigInputFor(connection.target);
     const sessionWireSubscriptionInput = normalizedSubscriptionInput(serverConfigInput);
     const cachedConfigFiber = Option.isSome(cacheStore)
@@ -587,33 +592,62 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     // The protocol never reopens its socket, so every frame counted here came
     // from this session's one socket.
     let inboundFrames = 0;
+    const socketUrl = new URL(connection.socketUrl);
+    socketUrl.searchParams.set(SOCKET_FRAME_PARTS_QUERY_PARAM, "1");
+    socketUrl.searchParams.set(SOCKET_ACK_WINDOW_QUERY_PARAM, String(DEFAULT_SOCKET_ACK_WINDOW));
+    if (connection.compactSync) socketUrl.searchParams.set(SOCKET_COLUMNS_QUERY_PARAM, "1");
+    const frameDecoders = connection.compactSync ? availableSocketFrameDecoders(zstdDecoder) : {};
+    const frameCodecs = offeredSocketFrameCodecs(frameDecoders);
+    if (frameCodecs.length > 0) {
+      socketUrl.searchParams.set(SOCKET_FRAME_CODECS_QUERY_PARAM, frameCodecs.join(","));
+    }
+    // Desktop deliberately disables the extension for the connection to its own backend.
+    const desktopBootstrap =
+      connection.target._tag === "PrimaryConnectionTarget" &&
+      socketUrl.searchParams.get("clientSurface") === "desktop";
+    const uploadDeflate =
+      !desktopBootstrap &&
+      frameDecoders.deflate &&
+      connection.descriptor?.capabilities.wsDeflateUploads
+        ? yield* loadUploadDeflate
+        : undefined;
+    if (uploadDeflate) socketUrl.searchParams.set(SOCKET_UPLOAD_QUERY_PARAM, "deflate");
+    const counters = connection.compactSync ? makeCompactSyncCounters() : undefined;
+    let extensions: string | undefined;
     const awaitingReply = yield* Latch.make();
     const countingWebSocketConstructor: typeof webSocketConstructor = (url, options) => {
       const socket = webSocketConstructor(url, options);
+      if (counters) {
+        socket.addEventListener("open", () => {
+          if ("extensions" in socket && typeof socket.extensions === "string")
+            extensions = socket.extensions;
+        });
+      }
       socket.addEventListener("message", () => {
         inboundFrames += 1;
         awaitingReply.closeUnsafe();
       });
       return socket;
     };
-    const socketUrl = new URL(connection.socketUrl);
-    socketUrl.searchParams.set(SOCKET_FRAME_PARTS_QUERY_PARAM, "1");
-    socketUrl.searchParams.set(SOCKET_ACK_WINDOW_QUERY_PARAM, String(DEFAULT_SOCKET_ACK_WINDOW));
-    const frameDecoders = compactWireEnabled() ? availableSocketFrameDecoders(zstdDecoder) : {};
-    const frameCodecs = offeredSocketFrameCodecs(frameDecoders);
-    if (frameCodecs.length > 0) {
-      socketUrl.searchParams.set(SOCKET_FRAME_CODECS_QUERY_PARAM, frameCodecs.join(","));
-    }
     const layerSocket = Layer.effect(
       Socket.Socket,
       Effect.gen(function* () {
         const clock = yield* Clock.Clock;
-        const opened = yield* Effect.service(Socket.Socket);
+        const transport = yield* Effect.service(Socket.Socket);
+        const opened = uploadDeflate
+          ? encodeSocketUploads(
+              transport,
+              uploadDeflate,
+              () => extensions === "",
+              counters?.onCompressed,
+            )
+          : transport;
         // The server compresses each part after splitting, so frames are decoded before joining.
         const socket = joinSocketFrameParts(
           frameCodecs.length > 0
             ? decodeSocketFrames(opened, frameDecoders, {
                 onDecodeError: markSocketFrameCodecFailed,
+                ...(counters ? { onDecoded: counters.onDecoded } : {}),
               })
             : opened,
         );
@@ -1142,6 +1176,16 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       ready: initialConfig.pipe(Effect.asVoid),
       probe,
       inboundFrames: Effect.sync(() => inboundFrames),
+      ...(counters
+        ? {
+            compactSyncSnapshot: () =>
+              counters.snapshot(
+                extensions?.includes("permessage-deflate") === true,
+                frameCodecs.length > 0,
+                hasFailedSocketFrameCodec(),
+              ),
+          }
+        : {}),
       awaitingReply: Effect.sync(() => awaitingReply.isOpen()),
       awaitRequest: awaitingReply.await,
       // The config stream also fails on disconnect, and only it can report a decode failure.

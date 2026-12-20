@@ -5,6 +5,8 @@ import {
   isSocketFrameCodecAccepted,
   type SocketFrameCodec,
   SOCKET_FRAME_LENGTH_BYTES,
+  makeUploadDictionary,
+  SOCKET_UPLOAD_MAX_BYTES,
   socketFrameCodecAccepted,
 } from "@t3tools/shared/socketFrameCodec";
 import * as Effect from "effect/Effect";
@@ -15,16 +17,18 @@ const {
   ZSTD_c_chainLog,
   ZSTD_c_compressionLevel,
   ZSTD_c_hashLog,
+  ZSTD_c_strategy,
+  ZSTD_lazy,
   ZSTD_c_windowLog,
   ZSTD_e_flush,
   Z_SYNC_FLUSH,
 } = NodeZlib.constants;
 
-// Level 5 with a 1 MiB window and match tables half the level's default: 3.0 MiB per socket,
-// against 0.3 MiB for permessage-deflate. The level's defaults (2 MiB window) hold 5.2 MiB for
-// 0.9% fewer bytes, and a 128 KiB window still holds 3.4 MiB for 13% more.
+// A bounded window and smaller match tables limit the cost per socket. Lazy matching keeps
+// short, separately flushed updates under the stream budget without a larger window.
 const ZSTD_PARAMS = {
   [ZSTD_c_compressionLevel]: 5,
+  [ZSTD_c_strategy]: ZSTD_lazy,
   [ZSTD_c_windowLog]: 20,
   [ZSTD_c_hashLog]: 18,
   [ZSTD_c_chainLog]: 17,
@@ -170,5 +174,39 @@ export function encodeSocketFrames(socket: Socket.Socket, codec: SocketFrameCode
         writeAll: (chunks) => inOrder(Effect.forEach(chunks, send, { discard: true })),
       };
     }),
+  });
+}
+
+/** One dictionary per authenticated socket. Inflate serially, with a hard output limit per frame. */
+export function decodeSocketUploads(socket: Socket.Socket): Socket.Socket {
+  const dictionary = makeUploadDictionary();
+  const decode = (chunk: Uint8Array | string) => {
+    if (typeof chunk === "string") return Effect.succeed(chunk);
+    return Effect.callback<string, Socket.SocketError>((resume) => {
+      const fail = (cause: unknown) =>
+        resume(
+          Effect.fail(new Socket.SocketError({ reason: new Socket.SocketReadError({ cause }) })),
+        );
+      if (chunk.byteLength > SOCKET_UPLOAD_MAX_BYTES) {
+        fail(new Error("Compressed request is too large"));
+        return;
+      }
+      NodeZlib.inflateRaw(
+        chunk,
+        { dictionary: dictionary.bytes, maxOutputLength: SOCKET_UPLOAD_MAX_BYTES },
+        (error, bytes) => {
+          if (error) return fail(error);
+          dictionary.append(bytes);
+          resume(Effect.succeed(bytes.toString("utf8")));
+        },
+      );
+    });
+  };
+  return Socket.make({
+    writer: socket.writer,
+    reader: Effect.map(socket.reader, (reader) => ({
+      upgrade: reader.upgrade,
+      pull: Effect.flatMap(reader.pull, (chunks) => Effect.forEach(chunks, decode)),
+    })),
   });
 }

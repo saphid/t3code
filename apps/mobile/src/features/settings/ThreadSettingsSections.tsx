@@ -4,10 +4,12 @@ import { Button } from "../../components/ui/Button";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import {
   AuthSettingsWriteScope,
+  type EnvironmentId,
   isManagedSettingPath,
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
-import { useEnvironmentsWithScope } from "../../state/session";
+import { formatCompactSync } from "@t3tools/client-runtime/rpc";
+import { environmentSession, useEnvironmentsWithScope } from "../../state/session";
 import { AutoSettleDaysField } from "./components/AutoSettleDaysField";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAtomValue } from "@effect/atom-react";
@@ -33,6 +35,35 @@ import {
   resolveMobileSettingsTargets,
   uniformMobileSetting,
 } from "./settings-scoped-server";
+
+function CompactSyncDetails({
+  environmentId,
+  label,
+}: {
+  environmentId: EnvironmentId;
+  label: string;
+}) {
+  const m = useMessages();
+  const snapshot = useAtomValue(environmentSession.compactSyncSnapshotAtom(environmentId));
+  return (
+    <Text className="px-2 text-sm text-foreground-muted">
+      {label} · {formatCompactSync(snapshot, m)}
+    </Text>
+  );
+}
+
+function CompactSyncEnvironments() {
+  const { environments } = useEnvironments();
+  return environments.map((environment) =>
+    environment.connection.phase === "connected" ? (
+      <CompactSyncDetails
+        key={environment.environmentId}
+        environmentId={environment.environmentId}
+        label={environment.label}
+      />
+    ) : null,
+  );
+}
 
 export function SettingsLabsRouteScreen() {
   const m = useMessages();
@@ -134,6 +165,7 @@ export function SettingsLabsRouteScreen() {
           <Text className="px-2 text-sm text-foreground-muted">
             {gt`Use less data when syncing with your machines. Takes effect the next time the app connects.`}
           </Text>
+          {preferences.value.compactSyncEnabled && <CompactSyncEnvironments />}
         </View>
         <MachineBetaSection
           title={gt`Thread groups`}

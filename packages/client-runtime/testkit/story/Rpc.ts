@@ -45,7 +45,6 @@ import {
 import * as EnvironmentRegistry from "../../src/connection/registry.ts";
 import * as EnvironmentSupervisor from "../../src/connection/supervisor.ts";
 import { makeBackgroundActivity } from "../../src/rpc/backgroundActivity.ts";
-import { setCompactWireEnabled } from "../../src/rpc/compactWire.ts";
 import * as RpcSession from "../../src/rpc/session.ts";
 import { SocketZstdDecoder } from "../../src/rpc/socketFrameDecoders.ts";
 import { makeEnvironmentServerConfigState } from "../../src/state/environmentServers.ts";
@@ -420,12 +419,6 @@ export const Rpc = {
         const host = state.host(box);
         const ctx = getBox(state, box);
         yield* closeDirectSession(ctx);
-        if (options.compactWire !== undefined) {
-          yield* Effect.acquireRelease(
-            Effect.sync(() => setCompactWireEnabled(true)),
-            () => Effect.sync(() => setCompactWireEnabled(false)),
-          );
-        }
 
         const scope = yield* Scope.make();
         ctx.directScope = scope;
@@ -445,6 +438,7 @@ export const Rpc = {
         );
 
         const prepared: PreparedConnection = {
+          compactSync: options.compactWire !== undefined,
           environmentId: host.environmentId,
           label: host.descriptor.label,
           target:

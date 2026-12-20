@@ -89,7 +89,12 @@ active connections stay manageable without extending the credential's lifetime.
 
 ## Socket frame codecs
 
-With the Labs "Compact sync" switch on, a client lists the stream codecs it can decode on its
+The connection driver captures the saved Labs "Compact sync" setting before publishing a prepared
+connection. HTTP snapshots and the socket use that same value until reconnection, even when
+preferences change while two environments are connecting. An enabled client requests columns
+once on the socket URL. Servers still understand the per-request flag used by earlier Labs builds.
+
+With the switch on, a client lists the stream codecs it can decode on its
 socket URL and the server may compress every frame it sends with one of them
 ([`socketFrameCodec.ts`](../../packages/shared/src/socketFrameCodec.ts)). permessage-deflate
 stays the default because it costs a client nothing; the codecs cover what it cannot.
@@ -99,6 +104,11 @@ stays the default because it costs a client nothing; the codecs cover what it ca
   T3 Connect socket may carry raw JSON. A codec inside binary frames survives both. The server
   uses its `deflate` codec only on an upgrade that arrived without the offer: where the extension
   works, every client already inflates it natively.
+- **Uploads are a separate opt-in.** A browser uses binary requests only when the environment
+  advertises support and the socket opens without WebSocket compression. Each binary request is a
+  complete raw deflate stream. Its dictionary is the last 1 KiB of decoded binary requests on
+  that socket. Text requests leave the dictionary unchanged, so large requests can stay in text
+  and the server can cap inflation independently for each message.
 - **zstd pays only where it is decoded natively.** One zstd context per socket sends about a fifth
   fewer bytes than permessage-deflate for less server CPU, at 3 MiB a socket instead of 0.3. A
   JavaScript decoder on Hermes costs more time than the bytes save, so a client offers `zstd` only

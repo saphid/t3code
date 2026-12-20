@@ -129,6 +129,8 @@ describe("Spec: RPC Session, Wire Protocol, and Server Config Stream", () => {
             expect(socket.url).toContain("frameParts=1");
             expect(socket.url).toContain("ackWindow=");
             expect(socket.url).not.toContain("frameCodecs");
+            expect(socket.url).not.toContain("frameUploads");
+            expect(new URL(socket.url).searchParams.has("columns")).toBe(false);
             expect(splitPartCount).toBeGreaterThan(4);
             const configReq = socket.sentRequests(WS_METHODS.subscribeServerConfig)[0]!;
             expect(socket.sentAcks(configReq.id)).toHaveLength(0);
@@ -173,7 +175,7 @@ describe("Spec: RPC Session, Wire Protocol, and Server Config Stream", () => {
     "with Compact sync on, decodes an accepted frame codec and drops it once it fails",
     () => {
       const wireHost = Rpc.box("rpc-frame-codec-host", {
-        capabilities: { repositoryIdentity: true, wsAckWindow: 4 },
+        capabilities: { repositoryIdentity: true, wsAckWindow: 4, wsDeflateUploads: true },
       });
       // Stands in for the platform's native decoder: a frame's bytes are its text, and a
       // leading zero byte is a corrupt stream.
@@ -203,6 +205,8 @@ describe("Spec: RPC Session, Wire Protocol, and Server Config Stream", () => {
         Rpc.openDirect(wireHost, { compactWire: { zstd } }),
         Rpc.expectSocket(wireHost, "offers every codec it can decode", (socket, info) => {
           expect(offered(socket.url)).toBe("zstd,deflate");
+          expect(new URL(socket.url).searchParams.get("columns")).toBe("1");
+          expect(new URL(socket.url).searchParams.get("frameUploads")).toBe("deflate");
           expect(info.splitPartCount).toBeGreaterThan(4);
         }),
         Rpc.expectSession(wireHost, "joins the decoded parts", ({ initialConfig }) => {
