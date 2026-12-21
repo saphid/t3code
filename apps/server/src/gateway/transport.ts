@@ -19,6 +19,10 @@ import { GatewayConfigError, type GatewayConfig } from "./config.ts";
 const protocol = "t3-gateway/1";
 const handshakeTimeout = 10_000;
 const maxStreams = 64;
+// A 64 KiB window stalls bulk transfers on each round trip. Leave room for other streams
+// while keeping total outstanding credit below Node's default 10 MiB session budget.
+const streamWindow = 1024 * 1024;
+const connectionWindow = 4 * streamWindow;
 
 class GatewayListenError extends Schema.TaggedError<GatewayListenError>()("GatewayListenError", {
   port: Schema.Number,
@@ -58,6 +62,11 @@ const credentials = Effect.fn("Gateway.credentials")(function* (files: {
 });
 
 function monitor(session: NodeHttp2.Http2Session) {
+  const setWindow = () => {
+    if (!session.destroyed && !session.closed) session.setLocalWindowSize(connectionWindow);
+  };
+  if (session.connecting) session.once("connect", setWindow);
+  else setWindow();
   let pending = false;
   const stop = () => session.destroy();
   session.on("error", stop);
@@ -120,7 +129,7 @@ const forward = Effect.fn("Gateway.forward")(function* (
       // The private host dials out, but the gateway opens a stream for each incoming client.
       const session = NodeHttp2.connect("https://gateway.invalid", {
         createConnection: () => socket,
-        settings: { enablePush: false, maxConcurrentStreams: 0 },
+        settings: { enablePush: false, maxConcurrentStreams: 0, initialWindowSize: streamWindow },
       });
       monitor(session);
       session.once("remoteSettings", () => {
@@ -155,11 +164,16 @@ const forward = Effect.fn("Gateway.forward")(function* (
   yield* listen(control, config.bind, config.controlPort);
 });
 
-function endpoint(app: NodeHttp.Server, origin: URL, options: NodeTls.SecureContextOptions) {
-  // This server has no listening port. Only streams from the configured gateway can enter it.
+export const makeEndpoint = Effect.fn("Gateway.makeEndpoint")(function* (
+  app: NodeHttp.Server,
+  origin: URL,
+  options: NodeHttps.ServerOptions,
+) {
   const server = NodeHttps.createServer({ ...options, handshakeTimeout });
-  // Without listen(), Node does not install its periodic HTTP request timeout check.
-  server.setTimeout(60_000);
+  yield* Effect.addFinalizer(() => Effect.sync(() => server.close()));
+  // We feed streams through "connection" without binding a port. Node starts its header
+  // and request deadline tracker on "listening" and clears it on close().
+  server.emit("listening");
   const accept = (request: NodeHttp.IncomingMessage) => {
     if (request.headers.host?.toLowerCase() !== origin.host || !request.url?.startsWith("/")) {
       request.socket.destroy();
@@ -178,7 +192,7 @@ function endpoint(app: NodeHttp.Server, origin: URL, options: NodeTls.SecureCont
     if (accept(request)) app.emit("upgrade", request, socket, head);
   });
   return server;
-}
+});
 
 const prepareAttachments = Effect.fn("Gateway.prepareAttachments")(function* (
   config: NonNullable<GatewayConfig["publish"]>,
@@ -195,8 +209,8 @@ const prepareAttachments = Effect.fn("Gateway.prepareAttachments")(function* (
           reason: "The HTTPS certificate must cover every published hostname.",
         });
       }
-      const server = endpoint(app, origin, options);
       const { secureContext } = yield* credentials(route);
+      const server = yield* makeEndpoint(app, origin, options);
       const attach = Effect.callback<boolean>((resume) => {
         const socket = NodeTls.connect({
           host: origin.hostname,
@@ -215,7 +229,7 @@ const prepareAttachments = Effect.fn("Gateway.prepareAttachments")(function* (
           if (socket.alpnProtocol !== protocol) return socket.destroy();
           socket.setTimeout(0);
           session = NodeHttp2.performServerHandshake(socket, {
-            settings: { maxConcurrentStreams: maxStreams },
+            settings: { maxConcurrentStreams: maxStreams, initialWindowSize: streamWindow },
           });
           monitor(session);
           session.once("remoteSettings", () => {

@@ -5,6 +5,8 @@ import * as NodeEvents from "node:events";
 import * as NodeHttp from "node:http";
 import * as NodeHttp2 from "node:http2";
 import * as NodeNet from "node:net";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- duplexPair supplies the TLS endpoint with an in-memory Node socket.
+import * as NodeStream from "node:stream";
 import * as NodeTls from "node:tls";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -16,6 +18,48 @@ import * as Path from "effect/Path";
 
 import { TEST_CERT, TEST_KEY } from "../../testkit/TestCertificate.ts";
 import * as Gateway from "./transport.ts";
+
+it.live(
+  "keeps request deadlines on a reused gateway connection without timing out response generation",
+  () =>
+    Effect.gen(function* () {
+      const app = NodeHttp.createServer((request, response) => {
+        request.resume().on("end", () => response.end("ready"));
+      });
+      const endpoint = yield* Gateway.makeEndpoint(app, new URL("https://127.0.0.1"), {
+        cert: TEST_CERT,
+        key: TEST_KEY,
+        requestTimeout: 100,
+        connectionsCheckingInterval: 10,
+      });
+      expect(endpoint.listening).toBe(false);
+      expect(endpoint.timeout).toBe(0);
+      yield* Effect.promise(async () => {
+        const [client, server] = NodeStream.duplexPair();
+        endpoint.emit("connection", server);
+        const socket = NodeTls.connect({ socket: client, host: "127.0.0.1", ca: TEST_CERT });
+        try {
+          socket.setEncoding("utf8");
+          socket.write("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+          let responses = "";
+          for await (const chunk of socket) {
+            responses += chunk;
+            // Node 22's duplexPair can deliver the 408 without forwarding EOF to the TLS client.
+            if (responses.includes("408 Request Timeout")) break;
+            if (responses.endsWith("ready")) {
+              // Hold the second request's body until the server reports its deadline.
+              socket.write("POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 1\r\n\r\n");
+            }
+          }
+          expect(responses).toContain("200 OK");
+          expect(responses).toContain("408 Request Timeout");
+        } finally {
+          socket.destroy();
+          server.destroy();
+        }
+      });
+    }).pipe(Effect.scoped),
+);
 
 it.live("a trusted host receives only the gateway port pinned to its certificate", () =>
   Effect.gen(function* () {
