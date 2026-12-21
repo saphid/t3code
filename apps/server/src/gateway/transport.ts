@@ -19,8 +19,8 @@ import { GatewayConfigError, type GatewayConfig } from "./config.ts";
 const protocol = "t3-gateway/1";
 const handshakeTimeout = 10_000;
 const maxStreams = 64;
-// A 64 KiB window stalls bulk transfers on each round trip. Leave room for other streams
-// while keeping total outstanding credit below Node's default 10 MiB session budget.
+// Give bulk transfers more than the default 64 KiB per round trip. Connection credit
+// replenishes as Node queues data, so paused streams can still buffer a window each.
 const streamWindow = 1024 * 1024;
 const connectionWindow = 4 * streamWindow;
 

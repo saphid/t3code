@@ -20,7 +20,7 @@ import { TEST_CERT, TEST_KEY } from "../../testkit/TestCertificate.ts";
 import * as Gateway from "./transport.ts";
 
 it.live(
-  "keeps request deadlines on a reused gateway connection without timing out response generation",
+  "enforces request deadlines on a reused gateway connection without a response idle timer",
   () =>
     Effect.gen(function* () {
       const app = NodeHttp.createServer((request, response) => {
@@ -44,7 +44,7 @@ it.live(
           let responses = "";
           for await (const chunk of socket) {
             responses += chunk;
-            // Node 22's duplexPair can deliver the 408 without forwarding EOF to the TLS client.
+            // Some Node versions deliver the 408 over duplexPair without forwarding EOF.
             if (responses.includes("408 Request Timeout")) break;
             if (responses.endsWith("ready")) {
               // Hold the second request's body until the server reports its deadline.
