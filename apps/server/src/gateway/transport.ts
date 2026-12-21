@@ -7,6 +7,8 @@ import * as NodeHttp2 from "node:http2";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Terminate HTTPS directly on a duplex stream without opening a port.
 import * as NodeHttps from "node:https";
 import * as NodeNet from "node:net";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Node HTTP/2 accepts a duplex socket for both ends of the attachment.
+import type * as NodeStream from "node:stream";
 import * as NodeTls from "node:tls";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -19,10 +21,12 @@ import { GatewayConfigError, type GatewayConfig } from "./config.ts";
 const protocol = "t3-gateway/1";
 const handshakeTimeout = 10_000;
 const maxStreams = 64;
-// Give bulk transfers more than the default 64 KiB per round trip. Connection credit
-// replenishes as Node queues data, so paused streams can still buffer a window each.
-const streamWindow = 1024 * 1024;
+const mebibyte = 1024 * 1024;
+const streamWindow = mebibyte;
 const connectionWindow = 4 * streamWindow;
+// Node 26 charges unread data to the session even after replenishing connection credit.
+// Allow one window per paused stream plus headroom for writes, framing and heartbeats.
+const maxSessionMemory = Math.ceil((maxStreams * streamWindow) / mebibyte) + 16;
 
 class GatewayListenError extends Schema.TaggedError<GatewayListenError>()("GatewayListenError", {
   port: Schema.Number,
@@ -82,6 +86,26 @@ function monitor(session: NodeHttp2.Http2Session) {
   session.once("close", () => clearInterval(timer));
 }
 
+// The private host dials out, but the gateway opens a stream for each incoming client.
+export function openGatewaySession(socket: NodeStream.Duplex) {
+  const session = NodeHttp2.connect("https://gateway.invalid", {
+    createConnection: () => socket,
+    maxSessionMemory,
+    settings: { enablePush: false, maxConcurrentStreams: 0, initialWindowSize: streamWindow },
+  });
+  monitor(session);
+  return session;
+}
+
+export function openPublisherSession(socket: NodeStream.Duplex) {
+  const session = NodeHttp2.performServerHandshake(socket, {
+    maxSessionMemory,
+    settings: { maxConcurrentStreams: maxStreams, initialWindowSize: streamWindow },
+  });
+  monitor(session);
+  return session;
+}
+
 const listen = Effect.fn("Gateway.listen")(function* (
   server: NodeNet.Server,
   host: string,
@@ -126,12 +150,7 @@ const forward = Effect.fn("Gateway.forward")(function* (
       const route = config.routes.find((entry) => entry.clientFingerprint === fingerprint);
       if (!route || socket.alpnProtocol !== protocol) return socket.destroy();
 
-      // The private host dials out, but the gateway opens a stream for each incoming client.
-      const session = NodeHttp2.connect("https://gateway.invalid", {
-        createConnection: () => socket,
-        settings: { enablePush: false, maxConcurrentStreams: 0, initialWindowSize: streamWindow },
-      });
-      monitor(session);
+      const session = openGatewaySession(socket);
       session.once("remoteSettings", () => {
         const old = sessions.get(route.port);
         sessions.set(route.port, session);
@@ -228,10 +247,7 @@ const prepareAttachments = Effect.fn("Gateway.prepareAttachments")(function* (
         socket.once("secureConnect", () => {
           if (socket.alpnProtocol !== protocol) return socket.destroy();
           socket.setTimeout(0);
-          session = NodeHttp2.performServerHandshake(socket, {
-            settings: { maxConcurrentStreams: maxStreams, initialWindowSize: streamWindow },
-          });
-          monitor(session);
+          session = openPublisherSession(socket);
           session.once("remoteSettings", () => {
             connected = true;
           });

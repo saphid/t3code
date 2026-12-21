@@ -19,6 +19,46 @@ import * as Path from "effect/Path";
 import { TEST_CERT, TEST_KEY } from "../../testkit/TestCertificate.ts";
 import * as Gateway from "./transport.ts";
 
+it("keeps heartbeats moving while transfers have paused readers", async () => {
+  const [client, server] = NodeStream.duplexPair();
+  const publisher = Gateway.openPublisherSession(server);
+  const gateway = Gateway.openGatewaySession(client);
+  const uploads: NodeHttp2.ServerHttp2Stream[] = [];
+  publisher.on("stream", (stream) => {
+    stream.respond();
+    uploads.push(stream.pause());
+  });
+  try {
+    // Twelve unread windows exceed Node 26's default session budget in each direction.
+    const downloads = Array.from({ length: 12 }, () =>
+      gateway.request({ ":method": "CONNECT", ":authority": "t3" }, { endStream: false }).pause(),
+    );
+    await Promise.all(downloads.map((stream) => NodeEvents.EventEmitter.once(stream, "response")));
+    const data = Buffer.alloc(1024 * 1024);
+    for (const streams of [downloads, uploads]) {
+      await Promise.all(
+        streams.map(
+          (stream) =>
+            new Promise<void>((resolve, reject) => {
+              stream.write(data, (error) => (error ? reject(error) : resolve()));
+            }),
+        ),
+      );
+    }
+    for (const session of [publisher, gateway]) {
+      await new Promise<void>((resolve, reject) => {
+        session.ping((error) => (error ? reject(error) : resolve()));
+      });
+    }
+    for (const stream of [...uploads, ...downloads]) {
+      expect(stream.readableLength).toBe(data.length);
+    }
+  } finally {
+    publisher.destroy();
+    gateway.destroy();
+  }
+});
+
 it.live(
   "enforces request deadlines on a reused gateway connection without a response idle timer",
   () =>
