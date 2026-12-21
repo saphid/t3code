@@ -8,6 +8,8 @@ export interface WebViewSource {
   url?: string;
   html?: string;
   baseURL?: string;
+  /** Only for the bundled, non-navigable live voice document. */
+  voice?: boolean;
 }
 
 /**

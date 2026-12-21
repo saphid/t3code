@@ -11,3 +11,4 @@ android/**/.cxx/
 src/features/browser/previewStream.generated.ts
 src/features/devices/deviceStream.generated.ts
 android/app/google-services.json
+src/features/voice/voiceStream.generated.ts

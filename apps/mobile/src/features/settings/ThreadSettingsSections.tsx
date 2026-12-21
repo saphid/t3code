@@ -1,4 +1,5 @@
 import { backgroundCompactionDescription } from "@t3tools/client-runtime/contract-labels";
+import { voiceAgentDescription, voiceAgentTitle } from "@t3tools/client-runtime/voice-live";
 import { T, useGT, useMessages } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -132,6 +133,13 @@ export function SettingsLabsRouteScreen() {
               ? gt`Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks and agent-started threads join automatically. Subagents stay separate.`
               : gt`Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks and agent-started threads join automatically. Subagents stay separate.`
           }
+        />
+        <MachineBetaSection
+          title={m(voiceAgentTitle)}
+          icon="waveform"
+          capability="voiceLive"
+          setting="voiceLiveEnabled"
+          description={m(voiceAgentDescription)}
         />
         <MachineBetaSection
           title={gt`Fast worktree checkout`}
@@ -364,6 +372,7 @@ export function NewThreadSettingsSection() {
 }
 
 type MachineBetaSetting =
+  | "voiceLiveEnabled"
   | "fastWorktreeCheckout"
   | "threadGroupsEnabled"
   | "backgroundCompactionEnabled"
@@ -379,7 +388,7 @@ function MachineBetaSection({
 }: {
   readonly title: string;
   readonly icon: ComponentProps<typeof SettingsSwitchRow>["icon"];
-  readonly capability?: "fastWorktreeCheckout" | "threadGroups";
+  readonly capability?: "fastWorktreeCheckout" | "threadGroups" | "voiceLive";
   readonly setting: MachineBetaSetting;
   readonly description: string;
 }) {

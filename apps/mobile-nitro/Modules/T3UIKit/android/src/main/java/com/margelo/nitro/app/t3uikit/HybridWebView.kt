@@ -1,12 +1,16 @@
 package com.margelo.nitro.app.t3uikit
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -72,9 +76,26 @@ private constructor(
     nativeState.afterUpdate()
     if (!dirtySource) return
     dirtySource = false
+    webView.webChromeClient = null
     val src = source ?: return
     val html = src.html
     val url = src.url
+    if (src.voice == true) {
+      if (html == null || url != null || src.baseURL != VoiceCapture.origin || !ephemeral) return
+      webView.webChromeClient = object : WebChromeClient() {
+        override fun onPermissionRequest(request: PermissionRequest) {
+          val allow = VoiceCapture.allowed(
+            current = source === src && webView.isAttachedToWindow && webView.hasWindowFocus(),
+            document = webView.url,
+            requester = request.origin.toString(),
+            resources = request.resources,
+            microphoneGranted = webView.context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+              PackageManager.PERMISSION_GRANTED,
+          )
+          if (allow) request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else request.deny()
+        }
+      }
+    }
     when {
       html != null -> webView.loadDataWithBaseURL(src.baseURL ?: "about:blank", html, "text/html", "UTF-8", null)
       url != null -> webView.loadUrl(url)
@@ -133,6 +154,7 @@ private constructor(
     webView.addJavascriptInterface(Bridge(), "ReactNativeWebView")
     webView.webViewClient = object : WebViewClient() {
       override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        if (source?.voice == true) return true
         val target = request.url?.toString() ?: return false
         if (target == "about:blank") return false
         val normalized = target.substringBefore('#').trimEnd('/')

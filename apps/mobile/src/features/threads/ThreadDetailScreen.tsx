@@ -257,6 +257,7 @@ import { useThreadHasSubagents, useThreadTurnSubagents } from "./ThreadAgentsShe
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
+import { LiveVoiceBar } from "../voice-input/LiveVoiceBar";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
 import { ReadAloudBar } from "../read-aloud/ReadAloudBar";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
@@ -2075,6 +2076,16 @@ function ThreadDetailBody(
                       thread={props.selectedThread}
                       environmentId={props.environmentId}
                     />
+                    {props.selectedThreadDetailRef &&
+                    !props.draftMode &&
+                    props.canOperateThread &&
+                    !threadHandoffClosesComposer(props.selectedThread.handoff) ? (
+                      <LiveVoiceBar
+                        key={props.selectedThread.id}
+                        environmentId={props.environmentId}
+                        projectId={props.selectedThread.projectId}
+                      />
+                    ) : null}
                     <ChildThreadApprovals
                       threadRef={props.selectedThreadDetailRef}
                       maxHeight={pendingUserInputMaxHeight}

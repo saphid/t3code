@@ -5,7 +5,7 @@ import { build } from "vite-plus";
 
 const mobileRoot = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "..");
 
-async function generateWebViewScript(feature: string, name: string) {
+async function generateWebViewScript(feature: string, name: string, entry?: string) {
   const stem = `${name.toLowerCase()}-stream`;
   const result = await build({
     configFile: false,
@@ -15,7 +15,7 @@ async function generateWebViewScript(feature: string, name: string) {
       target: "es2022",
       minify: true,
       lib: {
-        entry: NodePath.join(mobileRoot, "src/features", feature, `${stem}.browser.ts`),
+        entry: entry ?? NodePath.join(mobileRoot, "src/features", feature, `${stem}.browser.ts`),
         name: `T3${name}Stream`,
         formats: ["iife"],
       },
@@ -40,3 +40,12 @@ async function generateWebViewScript(feature: string, name: string) {
 
 export const generateDeviceStreamScript = () => generateWebViewScript("devices", "Device");
 export const generatePreviewStreamScript = () => generateWebViewScript("browser", "Preview");
+export const generateVoiceStreamScript = () =>
+  generateWebViewScript(
+    "voice",
+    "Voice",
+    NodePath.resolve(
+      mobileRoot,
+      "../../packages/client-runtime/src/voice-live/voice-stream.browser.ts",
+    ),
+  );

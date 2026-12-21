@@ -1,4 +1,5 @@
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
+import { LiveVoiceBar } from "../voice/LiveVoiceBar.tsx";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   resolveThreadWorkingStartedAt,
@@ -1246,6 +1247,9 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             thread={shell}
             environmentId={environmentId}
           />
+        ) : null}
+        {shell && canOperate ? (
+          <LiveVoiceBar key={shell.id} environmentId={environmentId} projectId={shell.projectId} />
         ) : null}
         <ChildThreadApprovals threadRef={threadRef} />
         {guestShare !== null ? (

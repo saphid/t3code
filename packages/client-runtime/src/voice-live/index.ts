@@ -15,3 +15,14 @@ export {
   type GptLiveFrontendOptions,
 } from "./gptLiveFrontend.ts";
 export type { GptLiveProtocolAction, VoiceTranscriptTurn } from "./protocol.ts";
+export {
+  canStartLiveVoice,
+  createMobileVoiceSession,
+  mobileVoiceTransport,
+  voiceAgentTitle,
+  voiceAgentDescription,
+  voiceControls,
+  voiceDocument,
+  voiceDocumentOrigin,
+  type MobileVoiceTransport,
+} from "./mobile.ts";

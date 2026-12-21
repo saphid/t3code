@@ -15,6 +15,7 @@ import type {
   VoiceLiveRtcPeerConnection,
 } from "./frontend.ts";
 import { createGptLiveFrontend } from "./gptLiveFrontend.ts";
+import { createMobileVoiceSession, type MobileVoiceTransport } from "./mobile.ts";
 
 const BASE_SNAPSHOT: VoiceBridgeSnapshot = {
   revision: 1,
@@ -258,5 +259,112 @@ describe("createGptLiveFrontend (recorded GPT-Live protocol fixture)", () => {
     expect(events.some((event) => event.type === "transcript" && event.speaker === "user")).toBe(
       true,
     );
+  });
+});
+
+describe("mobile voice sessions", () => {
+  const project = ProjectId.make("mobile-project");
+  const result = {
+    sessionId: VoiceLiveSessionId.make("mobile-call"),
+    frontendKind: "gpt-live",
+    answerSdp: "v=0\r\n",
+    snapshot: BASE_SNAPSHOT,
+  } as const;
+  function transport() {
+    return {
+      startSession: vi.fn<MobileVoiceTransport["startSession"]>(async () => result),
+      executeTool: vi.fn<MobileVoiceTransport["executeTool"]>(async ({ callId }) => ({
+        callId,
+        outputJson: "{}",
+        snapshot: BASE_SNAPSHOT,
+      })),
+      closeSession: vi.fn<MobileVoiceTransport["closeSession"]>(async () => ({ closed: true })),
+      subscribe: vi.fn<MobileVoiceTransport["subscribe"]>(() => vi.fn()),
+    };
+  }
+  const offer = (generation: number) =>
+    JSON.stringify({ generation, type: "offer", sdp: "v=0\r\n" });
+  it("drops cancelled microphone grants and releases a late session without touching the retry", async () => {
+    const rpc = transport();
+    const post = vi.fn();
+    const permission = Promise.withResolvers<boolean>();
+    const getPermission = vi
+      .fn(async () => true)
+      .mockResolvedValueOnce(false)
+      .mockReturnValueOnce(permission.promise);
+    const voice = createMobileVoiceSession(rpc, project, getPermission);
+    await voice.start();
+    expect(voice.getSnapshot()).toEqual({ phase: "error", error: "permission" });
+    const granting = voice.start();
+    voice.end();
+    permission.resolve(true);
+    await granting;
+    expect(voice.getSnapshot().phase).toBe("idle");
+    await voice.start();
+    const delayed = Promise.withResolvers<typeof result>();
+    rpc.startSession.mockReturnValueOnce(delayed.promise);
+    const old = voice.receive(offer(3), post);
+    voice.end();
+    await voice.start();
+    await voice.receive(offer(4), post);
+    const late = VoiceLiveSessionId.make("cancelled-call");
+    delayed.resolve({ ...result, sessionId: late });
+    await old;
+    expect(rpc.closeSession).toHaveBeenCalledExactlyOnceWith({
+      sessionId: late,
+      reason: "mobile_closed",
+    });
+    expect(rpc.startSession).toHaveBeenCalledWith({
+      activeProjectId: project,
+      offerSdp: "v=0\r\n",
+    });
+    expect(voice.getSnapshot()).toMatchObject({ phase: "connecting", generation: 4 });
+    voice.end();
+  });
+  it("accepts tools only for the live call and stops messages when the app backgrounds", async () => {
+    const rpc = transport();
+    const post = vi.fn();
+    const voice = createMobileVoiceSession(rpc, project, async () => true);
+    const tool = (generation: number) =>
+      JSON.stringify({
+        generation,
+        type: "tool",
+        callId: "status",
+        name: "voice_status",
+        argumentsJson: "{}",
+        sessionId: "other",
+      });
+    await voice.start();
+    await voice.receive(offer(1), post);
+    await voice.receive(tool(1), post);
+    await voice.receive(JSON.stringify({ generation: 1, type: "live" }), post);
+    await voice.receive(tool(0), post);
+    expect(rpc.executeTool).not.toHaveBeenCalled();
+    const delayed =
+      Promise.withResolvers<Awaited<ReturnType<MobileVoiceTransport["executeTool"]>>>();
+    rpc.executeTool.mockReturnValueOnce(delayed.promise);
+    const pending = voice.receive(tool(1), post);
+    expect(rpc.executeTool).toHaveBeenCalledExactlyOnceWith({
+      sessionId: result.sessionId,
+      callId: "status",
+      name: "voice_status",
+      argumentsJson: "{}",
+    });
+    voice.toggleMute();
+    expect(voice.getSnapshot()).toMatchObject({ phase: "live", muted: true });
+    voice.background();
+    voice.end();
+    expect(rpc.closeSession).toHaveBeenCalledTimes(1);
+    expect(rpc.subscribe.mock.results[0]?.value).toHaveBeenCalledOnce();
+    post.mockClear();
+    delayed.resolve({ callId: "status", outputJson: "{}", snapshot: BASE_SNAPSHOT });
+    await pending;
+    rpc.subscribe.mock.calls[0]?.[1]({
+      type: "context_update",
+      snapshot: BASE_SNAPSHOT,
+      silentContext: "stale",
+    });
+    expect(post).not.toHaveBeenCalled();
+    expect(voice.getSnapshot().phase).toBe("idle");
   });
 });

@@ -181,6 +181,11 @@
       // These workspace packages are private to this monorepo.
       "includeEntryExports": true,
     },
+    "packages/client-runtime": {
+      "includeEntryExports": true,
+      // Metro and Nitro bundle this document entry by path for their private voice WebViews.
+      "entry": ["src/voice-live/voice-stream.browser.ts!"],
+    },
     "packages/shared": {
       "includeEntryExports": true,
       // The HTML render generator bundles these entries by path.

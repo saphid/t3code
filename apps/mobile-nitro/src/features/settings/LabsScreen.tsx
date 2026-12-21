@@ -1,4 +1,5 @@
 import { backgroundCompactionDescription } from "@t3tools/client-runtime/contract-labels";
+import { voiceAgentDescription, voiceAgentTitle } from "@t3tools/client-runtime/voice-live";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
@@ -37,6 +38,7 @@ interface LabsEnvironment {
 }
 
 type MachineBetaSetting =
+  | "voiceLiveEnabled"
   | "fastWorktreeCheckout"
   | "threadGroupsEnabled"
   | "backgroundCompactionEnabled"
@@ -156,6 +158,9 @@ function LabsSettings() {
   const groupTint = useAtomValue(preferencesAtom, (prefs) => prefs.sidebarThreadGroupTint);
   const boringSidebarEnabled = useAtomValue(preferencesAtom, (prefs) => prefs.boringSidebarEnabled);
   const environments = useConnectedEnvironments();
+  const voice = environments.filter(
+    (entry) => entry.config.environment.capabilities.voiceLive === true,
+  );
   const threadGroups = environments.filter(
     (entry) => entry.config.environment.capabilities.threadGroups,
   );
@@ -203,6 +208,21 @@ function LabsSettings() {
               key={entry.environmentId}
               environment={entry}
               setting="threadGroupsEnabled"
+            />
+          ))}
+        </GroupedSection>
+      )}
+      {voice.length === 0 ? null : (
+        <GroupedSection
+          key="voice"
+          title={m(msg`Beta: ${{ feature: m(voiceAgentTitle) }}`)}
+          footer={m(voiceAgentDescription)}
+        >
+          {voice.map((entry) => (
+            <MachineBetaRow
+              key={entry.environmentId}
+              environment={entry}
+              setting="voiceLiveEnabled"
             />
           ))}
         </GroupedSection>

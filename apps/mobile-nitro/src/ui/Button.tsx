@@ -30,6 +30,7 @@ export function Button(props: {
   readonly disabled?: boolean;
   readonly fullWidth?: boolean;
   readonly compact?: boolean;
+  readonly large?: boolean;
 }) {
   const theme = useTheme();
   const disabled = props.disabled === true;
@@ -45,7 +46,7 @@ export function Button(props: {
         alignItems: "center",
         justifyContent: "center",
         gap: 8,
-        minHeight: props.compact ? 40 : 44,
+        minHeight: props.large ? 48 : props.compact ? 40 : 44,
         paddingLeft: props.compact ? 20 : 24,
         paddingRight: props.compact ? 20 : 24,
         alignSelf: props.fullWidth ? "stretch" : "flex-start",
