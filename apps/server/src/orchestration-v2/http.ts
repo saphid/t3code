@@ -3,11 +3,13 @@ import {
   EnvironmentHttpApi,
   OrchestrationV2ThreadBoundedSnapshot,
   type OrchestrationProjectShell,
+  type OrchestrationV2ShellStreamItem,
 } from "@t3tools/contracts";
 import { dedupeHistoryPageBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
+import * as Stream from "effect/Stream";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -27,6 +29,7 @@ import { traceLocalHandlerWork } from "../cloud/traceRelayRequest.ts";
 import { matchesIfNoneMatch } from "../httpConditional.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
+import { subscribeOrchestrationV2Shell } from "../ws.ts";
 import {
   buildBoundedThreadProjection,
   decodeThreadHistoryCursor,
@@ -43,6 +46,7 @@ import {
   loadSubscriberShellSnapshot,
   projectIdentitiesDigest,
 } from "./ShellStream.ts";
+import { loadThreadFirstLooks } from "./ThreadFirstLook.ts";
 import { encodeThreadSnapshotBody } from "./threadSnapshotBody.ts";
 import { boundedSnapshotResponseFields } from "./ThreadStream.ts";
 import { compactHistoryPageForWire, projectThreadProjectionForWire } from "./WireProjection.ts";
@@ -76,6 +80,8 @@ export const layer = HttpApiBuilder.group(
     const projectStore = yield* ProjectStore.ProjectStoreV2;
     const projectEnrichment = yield* ProjectEnrichmentService.ProjectEnrichmentService;
     const digest = yield* Digest.Digest;
+    const shellServices =
+      yield* Effect.context<Effect.Services<ReturnType<typeof subscribeOrchestrationV2Shell>>>();
 
     const enrichProjectShells = Effect.fn("http.orchestration.enrichProjectShells")(
       (projects: ReadonlyArray<OrchestrationProjectShell>) =>
@@ -143,6 +149,39 @@ export const layer = HttpApiBuilder.group(
         }),
       });
     });
+
+    // The socket's own replay, cut where it has caught up.
+    const loadShellChanges = Effect.fn("http.orchestration.loadShellChanges")(
+      function* (input: Parameters<typeof subscribeOrchestrationV2Shell>[0]) {
+        const replay = yield* subscribeOrchestrationV2Shell({
+          ...input,
+          httpSnapshotFallback: true,
+          requestCompletionMarker: true,
+          acceptShellDeltas: true,
+        });
+        // The snapshot marked with identity roots only names repositories, and the socket sends it
+        // again. An unmarked one is the whole list, for a cursor whose changes cannot stand alone.
+        const needsList = (item: OrchestrationV2ShellStreamItem) =>
+          item.kind === "snapshot-required" ||
+          (item.kind === "snapshot" && item.resolvedRepositoryIdentityRoots === undefined);
+        const items = yield* replay.pipe(
+          Stream.takeUntil((item) => item.kind === "synchronized" || needsList(item)),
+          Stream.runCollect,
+        );
+        if (items.some(needsList)) return { changes: null };
+        return {
+          changes: items.flatMap((item): ReadonlyArray<OrchestrationV2ShellStreamItem> => {
+            if (item.kind === "snapshot") return [];
+            if (item.kind !== "synchronized") return [item];
+            return item.throughSequence === undefined
+              ? []
+              : [{ kind: "cursor", sequence: item.throughSequence }];
+          }),
+        };
+      },
+      Effect.scoped,
+      Effect.provideContext(shellServices),
+    );
 
     const loadThreadSnapshot = Effect.fn("http.orchestration.loadThreadSnapshot")(function* (
       threadId: Parameters<typeof threadManagement.getThreadSnapshot>[0],
@@ -217,6 +256,27 @@ export const layer = HttpApiBuilder.group(
           yield* annotateEnvironmentRequest(args.endpoint.identifier);
           yield* requireEnvironmentScope(AuthOrchestrationReadScope);
           return yield* answerShellSnapshot(args.query).pipe(
+            traceLocalHandlerWork,
+            Effect.catch((cause) =>
+              failEnvironmentInternal("orchestration_snapshot_failed", cause),
+            ),
+          );
+        }),
+      )
+      .handle(
+        "shellChanges",
+        Effect.fn("environment.orchestration.shellChanges")(function* ({ endpoint, query }) {
+          yield* annotateEnvironmentRequest(endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          const after = Number(query.after);
+          if (!Number.isSafeInteger(after) || after < 0) return { changes: null };
+          return yield* loadShellChanges({
+            afterSequence: after,
+            omitIdleSubagents: query.omitIdleSubagents === "1",
+            omitOlderSettled: query.omitOlderSettled === "1",
+            compactShell: query.compactShell === "1",
+            compactIds: query.compactIds === "1",
+          }).pipe(
             traceLocalHandlerWork,
             Effect.catch((cause) =>
               failEnvironmentInternal("orchestration_snapshot_failed", cause),
@@ -331,6 +391,25 @@ export const layer = HttpApiBuilder.group(
               "cache-control": "private, no-cache",
             },
           });
+        }),
+      )
+      .handle(
+        "threadFirstLooks",
+        Effect.fn("environment.orchestration.threadFirstLooks")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          const looks = yield* loadThreadFirstLooks(args.query.updatedAfter).pipe(
+            Effect.provideService(SqlClient.SqlClient, sql),
+            Effect.provideService(
+              ThreadManagementService.ThreadManagementService,
+              threadManagement,
+            ),
+            traceLocalHandlerWork,
+            Effect.catch((cause) =>
+              failEnvironmentInternal("orchestration_thread_bounded_snapshot_failed", cause),
+            ),
+          );
+          return { looks };
         }),
       )
       .handle(

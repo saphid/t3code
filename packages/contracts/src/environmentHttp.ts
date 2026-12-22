@@ -65,6 +65,7 @@ import {
   DpopFailureReason,
   AuthSessionId,
   ForwardCompatibleOptional,
+  IsoDateTime,
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
@@ -95,6 +96,7 @@ import {
 import { PeerLinkClientPairingCredential, PeerLinkClientPairingRequest } from "./peerLink.ts";
 import { SecretReference } from "./secretReference.ts";
 import {
+  OrchestrationV2ShellChanges,
   OrchestrationV2ShellHttpSnapshot,
   OrchestrationV2ShellResumable,
   OrchestrationV2ThreadBoundedSnapshot,
@@ -784,6 +786,15 @@ export const EnvironmentOrchestrationShellSnapshotQuery = Schema.Struct({
   compactIds: Schema.optionalKey(Schema.String),
 });
 
+export const EnvironmentOrchestrationShellChangesQuery = Schema.Struct({
+  /** The cursor of rows the client holds, loaded with the same omissions. */
+  after: Schema.String,
+  omitIdleSubagents: Schema.optionalKey(Schema.String),
+  omitOlderSettled: Schema.optionalKey(Schema.String),
+  compactShell: Schema.optionalKey(Schema.String),
+  compactIds: Schema.optionalKey(Schema.String),
+});
+
 export const EnvironmentOrchestrationThreadBoundedSnapshotQuery = Schema.Struct({
   /** "1" defers completed work items behind Worked-for anchors. */
   deferWork: Schema.optionalKey(Schema.String),
@@ -797,6 +808,11 @@ export const EnvironmentOrchestrationThreadBoundedSnapshotQuery = Schema.Struct(
   pruneOffWindowMessages: Schema.optionalKey(Schema.String),
   /** "1" when the client draws history gaps; see `historyGapCursor`. */
   historyGap: Schema.optionalKey(Schema.String),
+});
+
+export const EnvironmentOrchestrationThreadFirstLooksQuery = Schema.Struct({
+  /** The newest `updatedAt` among the client's rows, by the server's clock. */
+  updatedAfter: IsoDateTime,
 });
 
 export const EnvironmentOrchestrationThreadHistoryQuery = Schema.Struct({
@@ -836,6 +852,14 @@ class EnvironmentOrchestrationHttpApi extends HttpApiGroup.make("orchestration")
     }).middleware(EnvironmentAuthenticatedAuth),
   )
   .add(
+    HttpApiEndpoint.get("shellChanges", "/api/orchestration/shell/changes", {
+      headers: OrchestrationProtocolHeaders,
+      query: EnvironmentOrchestrationShellChangesQuery,
+      success: OrchestrationV2ShellChanges,
+      error: EnvironmentOrchestrationSnapshotErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
     HttpApiEndpoint.get("threadSnapshot", "/api/orchestration/threads/:threadId", {
       headers: OrchestrationProtocolHeaders,
       params: EnvironmentOrchestrationThreadSnapshotParams,
@@ -857,6 +881,19 @@ class EnvironmentOrchestrationHttpApi extends HttpApiGroup.make("orchestration")
       params: EnvironmentOrchestrationThreadSnapshotParams,
       query: EnvironmentOrchestrationThreadBoundedSnapshotQuery,
       success: OrchestrationV2ThreadBoundedSnapshot,
+      error: EnvironmentOrchestrationThreadSnapshotErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    /**
+     * The end of each thread that finished while a client was away, newest first, so a waking
+     * client can draw them before it loads full pages. They draw only: they lack the records
+     * that events need. Ask only servers whose descriptor has `threadFirstLooks`.
+     */
+    HttpApiEndpoint.get("threadFirstLooks", "/api/orchestration/first-looks", {
+      headers: OrchestrationProtocolHeaders,
+      query: EnvironmentOrchestrationThreadFirstLooksQuery,
+      success: Schema.Struct({ looks: Schema.Array(OrchestrationV2ThreadBoundedSnapshot) }),
       error: EnvironmentOrchestrationThreadSnapshotErrors,
     }).middleware(EnvironmentAuthenticatedAuth),
   )

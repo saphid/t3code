@@ -1,5 +1,6 @@
 import {
   ORCHESTRATION_V2_WS_METHODS,
+  OrchestrationV2ShellChanges,
   OrchestrationV2ShellStreamItem,
   ThreadId,
   type OrchestrationV2ThreadShell,
@@ -7,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -15,6 +17,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as EnvironmentShells from "../src/state/environmentShells.ts";
+import { makeEnvironmentShellState } from "../src/state/environmentShells.ts";
+import * as EnvironmentThreads from "../src/state/environmentThreads.ts";
 import {
   v2Project,
   v2ShellSnapshot,
@@ -36,6 +40,8 @@ const {
   RECENT_ORIGIN,
   SHELL_WIRE_FLAGS,
 } = Shell;
+
+const encodeShellChanges = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2ShellChanges));
 
 const TEST_PR_LINK: ThreadPullRequestLink = {
   host: "github.com",
@@ -379,6 +385,54 @@ describe("Spec: Environment Shell Synchronization", () => {
     );
   });
 
+  it.effect("asks for first looks from the held rows once a connection is prepared", () => {
+    const capable = Shell.box("env-first-looks", {
+      capabilities: { repositoryIdentity: true, threadFirstLooks: true },
+    });
+    const older = Shell.box("env-no-first-looks");
+    const asked: Array<readonly [string, string]> = [];
+    const watch = (box: typeof capable) =>
+      Story.do(`sync the shell of ${box.environmentId} with threads`, (state) =>
+        Effect.gen(function* () {
+          const recorded = yield* Deferred.make<void>();
+          yield* state
+            .registry()
+            .run(box.environmentId, makeEnvironmentShellState())
+            .pipe(
+              Effect.provideService(EnvironmentThreads.EnvironmentThreads, {
+                saveFirstLooks: (environmentId: string, _prepared: unknown, updatedAfter: string) =>
+                  Effect.suspend(() => {
+                    asked.push([environmentId, updatedAfter]);
+                    return Deferred.succeed(recorded, undefined);
+                  }),
+              } as unknown as EnvironmentThreads.EnvironmentThreads["Service"]),
+              Effect.provide(state.runtimeContext()),
+            );
+          if (box === capable) yield* Deferred.await(recorded);
+        }),
+      );
+    return Story.make({
+      name: "shell-first-looks",
+      hosts: [older, capable],
+      seedStorage: (storage) => {
+        for (const box of [older, capable]) Shell.seedCache(storage, box, CACHED_SEQUENCE);
+      },
+    })(
+      Shell.setClock(NOW),
+      Shell.open(older),
+      Shell.open(capable),
+      watch(older),
+      watch(capable),
+      Story.do("only the server that offers them was asked", () =>
+        Effect.sync(() =>
+          expect(asked).toEqual([
+            [capable.environmentId, DateTime.formatIso(v2ThreadShell.updatedAt)],
+          ]),
+        ),
+      ),
+    );
+  });
+
   it.effect("reloads over HTTP when a valid cache crosses 12h expiry mid-handshake", () => {
     const relay = Shell.familyBox("env-early-expiring");
     return Story.make({
@@ -505,6 +559,53 @@ describe("Spec: Environment Shell Synchronization", () => {
         Story.advance("1 millis"),
         Shell.expectCounts(relay, { httpCompleted: 0 }),
         Shell.expectSnapshot(relay, { sequence: HTTP_SEQUENCE + 1 }),
+      );
+    },
+  );
+
+  it.effect(
+    "shows what changed before the socket is live, and skips those rows when the socket replays them",
+    () => {
+      const relay = Shell.familyBox("env-early-changes");
+      const changed = Shell.threadUpdated(CACHED_SEQUENCE + 2, { title: "Finished while away" });
+      return Story.make({
+        name: "shell-early-changes",
+        initialCloudAccount: { accountId: "account-1" },
+        hosts: [relay],
+        seedStorage: (storage) => Shell.seedCache(storage, relay, CACHED_SEQUENCE, FAMILY_ORIGIN),
+      })(
+        Shell.setClock(NOW),
+        Story.do("host answers what changed over HTTP", (state) =>
+          Effect.sync(() => {
+            state.host(relay).setHttpHandler("/api/orchestration/shell/changes", ({ url }) =>
+              Effect.succeed(
+                Response.json(
+                  encodeShellChanges({
+                    changes:
+                      url.searchParams.get("after") === String(CACHED_SEQUENCE)
+                        ? [changed, { kind: "cursor", sequence: CACHED_SEQUENCE + 3 }]
+                        : null,
+                  }),
+                ),
+              ),
+            );
+          }),
+        ),
+        Shell.open(relay, { transport: "relay", holdConfig: true, http: "resumable" }),
+        Shell.acceptSub(relay, { match: { afterSequence: CACHED_SEQUENCE } }),
+        Shell.expectState(relay, "is current but not live", (current) => {
+          expect(current.status).toBe("synchronizing");
+          const snapshot = Option.getOrThrow(current.snapshot);
+          expect(snapshot.snapshotSequence).toBe(CACHED_SEQUENCE + 3);
+          expect(snapshot.threads[0]?.title).toBe("Finished while away");
+        }),
+        Shell.remember(relay, "early"),
+        Shell.releaseConfig(relay, { awaitPhase: "connected" }),
+        Shell.push(relay, changed, Shell.synced(CACHED_SEQUENCE + 3)),
+        Shell.expectLive(relay, { sequence: CACHED_SEQUENCE + 3 }),
+        Shell.expectState(relay, "keeps the rows it already had", (current, { remembered }) => {
+          expect(Option.getOrThrow(current.snapshot).threads).toBe(remembered("early").threads);
+        }),
       );
     },
   );

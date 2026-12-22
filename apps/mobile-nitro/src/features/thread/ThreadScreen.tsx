@@ -111,7 +111,7 @@ import {
   projectAtomOrNone,
   threadEnvironment,
   threadStateAtom,
-  unconfirmedEnvironmentAtom,
+  shownThreadStatusAtom,
   visitThread,
 } from "../../state/threads.ts";
 import { environmentPresentations } from "../../state/environments.ts";
@@ -407,23 +407,19 @@ export type ThreadInspectorPreviewProps = DetailRoutes["Thread"] & {
 
 /**
  * apps/mobile's thread sync status: cached messages are checking in while the environment is
- * connected, shown once that has lasted `SYNCING_SHOW_DELAY_MS`. A thread that reads live can
- * still be behind while its socket has not answered since the app came back.
+ * connected, shown once that has lasted `SYNCING_SHOW_DELAY_MS`.
  */
 function useSyncingMessages(threadRef: ScopedThreadRef, hasDetail: boolean) {
   const { environmentId, threadId } = threadRef;
   // A stream error keeps `cached` but shows as an error, so it never reads as syncing.
-  const status = useAtomValue(threadStateAtom(environmentId, threadId), (result) => {
-    const state = AsyncResult.getOrElse(result, () => EMPTY_ENVIRONMENT_THREAD_STATE);
-    return Option.isSome(state.error) ? null : state.status;
-  });
-  const unconfirmed = useAtomValue(unconfirmedEnvironmentAtom(environmentId));
+  const failed = useAtomValue(threadStateAtom(environmentId, threadId), (result) =>
+    Option.isSome(AsyncResult.getOrElse(result, () => EMPTY_ENVIRONMENT_THREAD_STATE).error),
+  );
+  const status = useAtomValue(shownThreadStatusAtom(threadRef));
   const connected =
     useAtomValue(environmentPresentations.connectionPhaseAtom(environmentId)) === "connected";
   const checkingIn =
-    hasDetail &&
-    connected &&
-    (status === "cached" || status === "synchronizing" || (unconfirmed && status === "live"));
+    hasDetail && connected && !failed && (status === "cached" || status === "synchronizing");
   const [shown, setShown] = useState(false);
   if (!checkingIn && shown) setShown(false);
   useEffect(() => {
