@@ -1635,7 +1635,10 @@ const SubagentNotificationSource = Schema.Struct({
   kind: Schema.Literal("subagent"),
   childThreadId: Schema.optional(ThreadId),
 });
-const CommandNotificationSource = Schema.Struct({ kind: Schema.Literal("command") });
+const CommandNotificationSource = Schema.Struct({
+  kind: Schema.Literal("command"),
+  commandCount: Schema.optional(PositiveInt),
+});
 const OrchestrationV2NotificationOutcome = Schema.Literals([
   "completed",
   "failed",
@@ -1685,7 +1688,10 @@ export const OrchestrationV2NotificationSource = kindUnionWithFallback(
         })),
       }),
     ),
-    Schema.Struct({ kind: Schema.Literal("background_command").transform("command") }),
+    Schema.Struct({
+      ...CommandNotificationSource.fields,
+      kind: Schema.Literal("background_command").transform("command"),
+    }),
     SubagentNotificationSource,
     CommandNotificationSource,
     Schema.Struct({
@@ -3098,6 +3104,16 @@ export const OrchestrationV2ShellStreamItem = withCompactShellStreamItemWire(
   OrchestrationV2ShellStreamItemBase,
 );
 export type OrchestrationV2ShellStreamItem = typeof OrchestrationV2ShellStreamItem.Type;
+
+/**
+ * What the socket would replay after a cursor, for a client whose socket is still opening. A
+ * replay ends in a `cursor`; a client that is already current gets an empty array. Null when the
+ * changes cannot be sent without the whole list, which the client then gets over its socket.
+ */
+export const OrchestrationV2ShellChanges = Schema.Struct({
+  changes: Schema.NullOr(Schema.Array(OrchestrationV2ShellStreamItem)),
+});
+export type OrchestrationV2ShellChanges = typeof OrchestrationV2ShellChanges.Type;
 
 export const OrchestrationV2StoredEvent = Schema.Struct({
   sequence: NonNegativeInt,

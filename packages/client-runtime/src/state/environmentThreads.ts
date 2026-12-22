@@ -1982,6 +1982,8 @@ export class EnvironmentThreads extends Context.Service<
       environmentId: EnvironmentIdType,
       prepared: PreparedConnection,
       updatedAfter: string,
+      /** Runs first. Pages wait from its start, since it can tell the client about the finishes. */
+      before?: Effect.Effect<void>,
     ) => Effect.Effect<void>;
   }
 >()("@t3tools/client-runtime/state/environmentThreads") {}
@@ -2091,11 +2093,13 @@ const make = Effect.gen(function* () {
   });
   const saveFirstLooks: EnvironmentThreads["Service"]["saveFirstLooks"] = Effect.fn(
     "EnvironmentThreads.saveFirstLooks",
-  )(function* (environmentId, prepared, updatedAfter) {
-    if (Option.isNone(historyController)) return;
+  )(function* (environmentId, prepared, updatedAfter, before) {
+    if (Option.isNone(historyController)) return yield* before ?? Effect.void;
     const done = yield* Deferred.make<void>();
     firstLooks.set(environmentId, done);
     yield* Effect.gen(function* () {
+      // Whether or not it worked: the looks do not depend on its answer.
+      if (before !== undefined) yield* Effect.exit(before);
       const looks = yield* snapshotLoader.loadFirstLooks(prepared, updatedAfter);
       if (looks === null) {
         const now = yield* Clock.currentTimeMillis;

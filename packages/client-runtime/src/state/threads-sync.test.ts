@@ -2362,6 +2362,43 @@ describe("EnvironmentThreads", () => {
     }),
   );
 
+  it.effect("asks for first looks after the list's own request, even when that one fails", () =>
+    Effect.gen(function* () {
+      const order: string[] = [];
+      const changes = yield* Deferred.make<void>();
+      const harness = yield* makeHarness({
+        socketSnapshots: true,
+        firstLooks: () => Effect.sync(() => (order.push("looks"), [])),
+      });
+      yield* awaitSubscriptionCount(harness, 1);
+      const { environmentId } = TARGET;
+      const threads = yield* harness.threads;
+      yield* threads
+        .saveFirstLooks(
+          environmentId,
+          PREPARED,
+          "2026-06-20T00:00:00.000Z",
+          Effect.sync(() => order.push("changes")).pipe(
+            Effect.andThen(Deferred.await(changes)),
+            Effect.andThen(Effect.die("no such route")),
+          ),
+        )
+        .pipe(Effect.forkScoped({ startImmediately: true }));
+      // The changes tell the list about the finishes, so its first page is asked for meanwhile.
+      const page = yield* threads
+        .saveLatestPage({ environmentId, threadId: THREAD_ID })
+        .pipe(
+          Effect.andThen(Effect.sync(() => order.push("page"))),
+          Effect.forkScoped({ startImmediately: true }),
+        );
+      expect(order).toEqual(["changes"]);
+      yield* Deferred.succeed(changes, undefined);
+      yield* Fiber.join(page);
+      expect(order.slice(0, 2)).toEqual(["changes", "looks"]);
+      expect(order.at(-1)).toBe("page");
+    }),
+  );
+
   it.effect("asks again for threads that finish together while the client is open", () =>
     Effect.gen(function* () {
       const order: string[] = [];

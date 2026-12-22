@@ -47,6 +47,7 @@ import * as EnvironmentThreads from "./environmentThreads.ts";
 import * as ShellSnapshotLoader from "./shellSnapshotHttp.ts";
 import type { DeferredShellSnapshot } from "./shellPullRequests.ts";
 import {
+  applyShellStreamEvents,
   applyShellStreamEventsWithStatus,
   type ShellStreamEvent,
   mergeShellSnapshotProjects,
@@ -1020,30 +1021,84 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
     Effect.forkScoped,
   );
 
-  // Asked beside the socket, not on it, so the looks never hold up the rows.
-  yield* Option.match(threads, {
-    onNone: () => Effect.void,
-    onSome: (service) =>
-      SubscriptionRef.changes(supervisor.prepared).pipe(
-        Stream.map(Option.getOrNull),
-        Stream.filter((prepared) => prepared !== null),
-        Stream.changesWith(sameConnection),
-        Stream.filter(({ descriptor }) => descriptor?.capabilities.threadFirstLooks === true),
-        // A replaced connection must not wait for the old one's request.
-        Stream.switchMap((prepared) =>
-          Stream.fromEffectDrain(
-            Effect.flatMap(SubscriptionRef.get(state), ({ snapshot }) => {
-              const updatedAfter = Option.map(snapshot, newestThreadUpdate);
-              return Option.isSome(updatedAfter) && updatedAfter.value !== null
-                ? service.saveFirstLooks(environmentId, prepared, updatedAfter.value)
-                : Effect.void;
-            }),
-          ),
-        ),
-        Stream.runDrain,
-        Effect.forkScoped,
-      ),
+  // Opening a socket takes several round trips after the connection is prepared. HTTP can say what
+  // changed after the held rows in one, so they are current sooner.
+  const loadEarlyChanges = Effect.fn("EnvironmentShellState.loadEarlyChanges")(function* (
+    prepared: PreparedConnection,
+  ) {
+    const identity = descriptorShellIdentity(prepared.descriptor);
+    const held = yield* SubscriptionRef.get(state);
+    const heldOrigin = yield* Ref.get(origin);
+    // An open socket answers for itself. The shell's own status can still read "live" here, from
+    // the session this connection replaces.
+    if (
+      identity === null ||
+      prepared.descriptor?.capabilities.shellChanges !== true ||
+      Option.isSome(yield* SubscriptionRef.get(supervisor.session)) ||
+      Option.isNone(held.snapshot) ||
+      !canResumeFrom(heldOrigin, identity, yield* Clock.currentTimeMillis)
+    ) {
+      return;
+    }
+    const after = held.snapshot.value.snapshotSequence;
+    const changes = yield* snapshotLoader.loadChanges(prepared, {
+      after,
+      omitIdleSubagents: identity.omitIdleSubagents,
+      omitOlderSettled: identity.omitOlderSettled,
+    });
+    const deltas = changes.filter(
+      (item): item is ShellStreamEvent => "sequence" in item && item.kind !== "cursor",
+    );
+    if (deltas.length === 0) return;
+    yield* snapshotWriteLock.withPermit(
+      Effect.gen(function* () {
+        const current = yield* SubscriptionRef.get(state);
+        // The socket or a reload got here first, and its rows can be newer than these.
+        if (
+          current.status === "live" ||
+          Option.isNone(current.snapshot) ||
+          current.snapshot.value.snapshotSequence !== after ||
+          (yield* Ref.get(origin)) !== heldOrigin
+        ) {
+          return;
+        }
+        // The cursor stays. The socket sends each row once, possibly newer than the one here, and
+        // a cursor past that row's sequence would skip it for good.
+        const snapshot = {
+          ...applyShellStreamEvents(current.snapshot.value, deltas),
+          snapshotSequence: after,
+        };
+        yield* SubscriptionRef.set(state, { ...current, snapshot: Option.some(snapshot) });
+      }),
+    );
   });
+  // The rows come first: together, the two answers would hold up the socket on a slow link.
+  const loadEarly = Effect.fnUntraced(function* (prepared: PreparedConnection) {
+    // The early rows are as new as the finishes the looks are for, so read this before they load.
+    const updatedAfter = Option.flatMap((yield* SubscriptionRef.get(state)).snapshot, (snapshot) =>
+      Option.fromNullOr(newestThreadUpdate(snapshot)),
+    );
+    const changes = loadEarlyChanges(prepared);
+    if (
+      Option.isNone(threads) ||
+      Option.isNone(updatedAfter) ||
+      prepared.descriptor?.capabilities.threadFirstLooks !== true
+    ) {
+      return yield* changes;
+    }
+    yield* threads.value.saveFirstLooks(environmentId, prepared, updatedAfter.value, changes);
+  });
+  yield* SubscriptionRef.changes(supervisor.prepared).pipe(
+    Stream.changesWith(
+      (left, right) =>
+        Option.isSome(left) && Option.isSome(right) && sameConnection(left.value, right.value),
+    ),
+    Stream.switchMap((prepared) =>
+      Option.isSome(prepared) ? Stream.fromEffectDrain(loadEarly(prepared.value)) : Stream.empty,
+    ),
+    Stream.runDrain,
+    Effect.forkScoped,
+  );
 
   const resubscriptions = Stream.merge(
     Stream.fromQueue(reloadRequests),
