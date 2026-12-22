@@ -70,6 +70,8 @@ const CURRENT_ORIGIN = {
 
 const RECENT_ORIGIN: Persistence.ShellCacheOrigin = { ...CURRENT_ORIGIN, snapshotAt: NOW - HOUR };
 const FAMILY_FLAGS = { omitIdleSubagents: true, omitOlderSettled: true } as const;
+/** What a subscription sends for `FAMILY_FLAGS`. */
+const FAMILY_SUB_FLAGS = { ...FAMILY_FLAGS, omitIdleWorkflowSteps: true } as const;
 const FAMILY_ORIGIN: Persistence.ShellCacheOrigin = { ...RECENT_ORIGIN, ...FAMILY_FLAGS };
 const FAMILY_CAPABILITIES = {
   repositoryIdentity: true,
@@ -220,7 +222,9 @@ const requireSub = (state: ClientStoryState, box: HostRef, name?: string): Recor
 };
 
 const parseHttpShellQuery = (url: URL): RecordedHttpShellQuery => ({
-  omitIdleSubagents: url.searchParams.get("omitIdleSubagents") === "1",
+  omitIdleSubagents:
+    url.searchParams.get("omitIdleSubagents") === "1" &&
+    url.searchParams.get("omitIdleWorkflowSteps") === "1",
   omitOlderSettled: url.searchParams.get("omitOlderSettled") === "1",
   resumeFrom: url.searchParams.has("resumeFrom")
     ? Number(url.searchParams.get("resumeFrom"))
@@ -434,6 +438,7 @@ export const Shell = {
   CURRENT_ORIGIN,
   RECENT_ORIGIN,
   FAMILY_FLAGS,
+  FAMILY_SUB_FLAGS,
   FAMILY_ORIGIN,
   SHELL_WIRE_FLAGS,
 

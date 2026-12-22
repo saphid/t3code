@@ -33,6 +33,7 @@ const {
   CACHED_SEQUENCE,
   CURRENT_ORIGIN,
   FAMILY_FLAGS,
+  FAMILY_SUB_FLAGS,
   FAMILY_ORIGIN,
   HOUR,
   HTTP_SEQUENCE,
@@ -488,7 +489,7 @@ describe("Spec: Environment Shell Synchronization", () => {
         Shell.releaseConfig(relay, { awaitPhase: "connected" }),
         Shell.acceptSub(relay, {
           match: { afterSequence: HTTP_SEQUENCE + 1, knownProjectIdentities: "identities-2" },
-          without: ["omitIdleSubagents", "omitOlderSettled"],
+          without: ["omitIdleSubagents", "omitOlderSettled", "omitIdleWorkflowSteps"],
         }),
         Shell.push(relay, Shell.synced()),
         Shell.expectLive(relay, { sequence: HTTP_SEQUENCE + 1 }),
@@ -628,7 +629,7 @@ describe("Spec: Environment Shell Synchronization", () => {
         Shell.awaitHttpStarted(relay),
         Story.advance("30 millis"),
         Shell.acceptSub(relay, {
-          exact: { ...FAMILY_FLAGS, ...SHELL_WIRE_FLAGS, requestCompletionMarker: true },
+          exact: { ...FAMILY_SUB_FLAGS, ...SHELL_WIRE_FLAGS, requestCompletionMarker: true },
         }),
         Shell.push(relay, Shell.snapshot(HTTP_SEQUENCE + 1), Shell.synced()),
         Shell.expectLive(relay, { sequence: HTTP_SEQUENCE + 1 }),
@@ -788,7 +789,7 @@ describe("Spec: Environment Shell Synchronization", () => {
       return Story.make({ name: "shell-opening-wrong-env-discarded", hosts: [box] })(
         Shell.open(box, { wrongEnvId: "environment-other" }),
         Shell.acceptSub(box, {
-          exact: { ...FAMILY_FLAGS, ...SHELL_WIRE_FLAGS, requestCompletionMarker: true },
+          exact: { ...FAMILY_SUB_FLAGS, ...SHELL_WIRE_FLAGS, requestCompletionMarker: true },
         }),
         Shell.push(box, Shell.snapshot(99), Shell.synced()),
         Story.advance("1 millis"),
@@ -833,7 +834,7 @@ describe("Spec: Environment Shell Synchronization", () => {
 
         Shell.open(lateMismatchBox, { holdConfig: true }),
         Shell.acceptSub(lateMismatchBox, {
-          exact: { ...FAMILY_FLAGS, ...SHELL_WIRE_FLAGS, requestCompletionMarker: true },
+          exact: { ...FAMILY_SUB_FLAGS, ...SHELL_WIRE_FLAGS, requestCompletionMarker: true },
         }),
         Shell.push(lateMismatchBox, Shell.snapshot(55), Shell.synced()),
         Story.advance("1 millis"),
@@ -1153,7 +1154,7 @@ describe("Spec: Environment Shell Synchronization", () => {
           exact: {
             afterSequence: 12_000,
             knownProjectIdentities: "identities-reload",
-            ...FAMILY_FLAGS,
+            ...FAMILY_SUB_FLAGS,
             ...SHELL_WIRE_FLAGS,
             requestCompletionMarker: true,
           },
