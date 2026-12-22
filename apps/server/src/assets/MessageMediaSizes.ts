@@ -15,7 +15,7 @@ import { HEADER_IMAGE_EXTENSIONS, readImageDimensionsFromHeader } from "./MediaF
 const MESSAGE_MEDIA_SIZES_MAX = 32;
 
 /** The pixel size of a host image, or null when it is missing or its header gives none. */
-const readHostImageSize = Effect.fn("MessageMediaSizes.readHostImageSize")(function* (
+export const readHostImageSize = Effect.fn("MessageMediaSizes.readHostImageSize")(function* (
   filePath: string,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -27,15 +27,12 @@ const readHostImageSize = Effect.fn("MessageMediaSizes.readHostImageSize")(funct
   );
 });
 
-/** The pixel size of the image a tool opened, from the path the tool reported. */
-export const readViewedImageSize = Effect.fn("MessageMediaSizes.readViewedImageSize")(function* (
-  viewedPath: string,
-  workspaceRoot: string,
-) {
+/** Where the image is that a tool opened, from the path the tool reported. */
+export function viewedImageHostPath(viewedPath: string, workspaceRoot: string): string | null {
   // The clients' own rule. It refuses network paths, which Windows would sign in to.
   const source = classifyMarkdownImageSource(viewedImageMarkdownSource(viewedPath), workspaceRoot);
-  return source._tag === "WorkspaceFile" ? yield* readHostImageSize(source.path) : null;
-});
+  return source._tag === "WorkspaceFile" ? source.path : null;
+}
 
 /**
  * Reads the pixel sizes of the local images a finished message embeds, resolving relative paths

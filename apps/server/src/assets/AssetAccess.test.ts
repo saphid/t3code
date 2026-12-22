@@ -25,6 +25,7 @@ import { MCP_APP_MAX_HTML_BYTES } from "@t3tools/shared/mcpApp";
 import { describe, expect, it } from "@effect/vitest";
 import { PhotonImage } from "@silvia-odwyer/photon-node";
 import * as DateTime from "effect/DateTime";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -226,7 +227,7 @@ const layerTest = Layer.mergeAll(
     Layer.provideMerge(ServerSecretStore.layer.pipe(Layer.provide(layerConfig))),
   ),
   WorkspacePreviewRevisions.layer,
-  ImageThumbnails.layer,
+  ImageThumbnails.layer.pipe(Layer.provide(layerConfig)),
 ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 
 it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) => {
@@ -2096,6 +2097,15 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
         const [red, green, blue] = PhotonImage.new_from_byteslice(thumbnail).get_raw_pixels();
         expect([red! - 90, green! - 40, blue! - 200].every((off) => Math.abs(off) < 4)).toBe(true);
         expect(Buffer.from(thumbnail).includes(profile)).toBe(true);
+
+        // Kept for the exact version of the file, and made ahead for the next one an agent opens.
+        const { stateDir } = Context.get(shared, ServerConfig.ServerConfig);
+        const kept = () => fs.readDirectory(path.join(stateDir, "thumbnails"));
+        expect(yield* kept()).toHaveLength(1);
+        yield* fs.writeFile(file, Buffer.concat([screenshot(255), Buffer.alloc(200_000)]));
+        yield* Context.get(shared, ImageThumbnails.PrepareThumbnail)(file);
+        yield* Context.get(shared, ImageThumbnails.ImageThumbnails).prepared;
+        expect(yield* kept()).toHaveLength(2);
 
         const turned = Buffer.from("4d4d002a00000008000101120003000000010003000000000000", "hex");
         const broken = screenshot(255).slice(0, 5000);

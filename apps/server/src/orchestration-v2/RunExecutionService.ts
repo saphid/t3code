@@ -56,7 +56,12 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { PROVIDER_STOP_REASON_SIGNAL } from "@t3tools/provider-core/server/subagentProjection";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
-import { readMessageMediaSizes, readViewedImageSize } from "../assets/MessageMediaSizes.ts";
+import { PrepareThumbnail } from "../assets/ImageThumbnails.ts";
+import {
+  readHostImageSize,
+  readMessageMediaSizes,
+  viewedImageHostPath,
+} from "../assets/MessageMediaSizes.ts";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -819,6 +824,7 @@ export const layer: Layer.Layer<
     const path = yield* Path.Path;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const fileSystem = yield* FileSystem.FileSystem;
+    const prepareThumbnail = yield* PrepareThumbnail;
     // A stalled read (an unresponsive mount) must not hold the run's event stream.
     const readWithinDeadline = <A, E>(
       read: Effect.Effect<
@@ -1902,12 +1908,15 @@ export const layer: Layer.Layer<
             event.turnItem.viewedImagePath !== undefined &&
             event.turnItem.viewedImageDimensions === undefined
           ) {
-            const viewedImageDimensions = yield* readWithinDeadline(
-              readViewedImageSize(event.turnItem.viewedImagePath, input.checkpointScope.cwd),
+            const imagePath = viewedImageHostPath(
+              event.turnItem.viewedImagePath,
+              input.checkpointScope.cwd,
             );
-            return viewedImageDimensions
-              ? { ...event, turnItem: { ...event.turnItem, viewedImageDimensions } }
-              : event;
+            if (imagePath === null) return event;
+            const viewedImageDimensions = yield* readWithinDeadline(readHostImageSize(imagePath));
+            if (!viewedImageDimensions) return event;
+            yield* prepareThumbnail(imagePath);
+            return { ...event, turnItem: { ...event.turnItem, viewedImageDimensions } };
           }
           return event;
         });
