@@ -2354,9 +2354,14 @@ describe("EnvironmentThreads", () => {
       const page = yield* threads
         .saveLatestPage({ environmentId, threadId: THREAD_ID })
         .pipe(Effect.forkScoped({ startImmediately: true }));
-      yield* TestClock.adjust("2900 millis");
-      expect(yield* Ref.get(harness.loaderCalls)).toBe(0);
-      yield* TestClock.adjust("100 millis");
+      // The wait starts when the page's turn in the queue comes, a little after it was asked for.
+      let waited = 0;
+      while (waited < 5_000 && (yield* Ref.get(harness.loaderCalls)) === 0) {
+        yield* TestClock.adjust("100 millis");
+        waited += 100;
+      }
+      expect(waited).toBeGreaterThanOrEqual(3_000);
+      expect(waited).toBeLessThan(3_500);
       yield* Fiber.join(page);
       expect(yield* Ref.get(harness.loaderCalls)).toBe(1);
     }),

@@ -689,6 +689,8 @@ const measureReconnectPastSilentLan = Effect.fn("routingBenchmark.reconnectPastS
           lan.httpSilent = false;
           lan.httpDelay = "160 millis";
           yield* reconnect(3);
+          // The route that worked last leads, and the LAN takes over beside the live session.
+          yield* TestClock.adjust("60 seconds");
           expect((yield* state.currentPrepared(box.environmentId))?.httpBaseUrl).toContain(
             lanOrigin,
           );
