@@ -2013,6 +2013,14 @@ const make = Effect.gen(function* () {
   const isUnheld = (ref: ScopedThreadRef) =>
     activeResumes.get(ref.environmentId)?.has(threadKey(ref)) !== true &&
     SubscriptionRef.getUnsafe(registry.entries).has(ref.environmentId);
+  const openingKeys = new Set<string>();
+  const anyOpening = yield* SubscriptionRef.make(false);
+  const setOpening = (key: string, opening: boolean) =>
+    Effect.suspend(() => {
+      if (openingKeys.has(key) === opening) return Effect.void;
+      openingKeys[opening ? "add" : "delete"](key);
+      return SubscriptionRef.set(anyOpening, openingKeys.size > 0);
+    });
   // Keyed like the live syncs, and held by each one, so it lives the idle TTL past the last.
   const resumes = yield* RcMap.make({
     lookup: (key: string) =>
@@ -2059,8 +2067,9 @@ const make = Effect.gen(function* () {
       const resume = yield* RcMap.get(resumes, key);
       activeStateKeys.add(key);
       yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
           activeStateKeys.delete(key);
+          return setOpening(key, false);
         }),
       );
       const state = yield* SubscriptionRef.make(
@@ -2083,7 +2092,11 @@ const make = Effect.gen(function* () {
           ),
         },
       ).pipe(
-        Stream.runForEach((next) => SubscriptionRef.set(state, next)),
+        Stream.runForEach((next) =>
+          SubscriptionRef.set(state, next).pipe(
+            Effect.andThen(setOpening(key, next.status === "synchronizing")),
+          ),
+        ),
         Effect.forkScoped,
       );
       return state;
@@ -2165,53 +2178,79 @@ const make = Effect.gen(function* () {
       yield* historyController.value.reconcilePendingWork(ref.environmentId, ref.threadId);
     }),
     saveLatestPage: Effect.fn("EnvironmentThreads.saveLatestPage")(function* (ref) {
-      const loading = firstLooks.get(ref.environmentId);
-      const isLate =
-        loading !== undefined &&
-        Option.isNone(yield* Effect.timeoutOption(Deferred.await(loading), FIRST_LOOKS_WAIT));
-      const looks = covered.get(ref.environmentId);
-      const hasLook = looks?.threads.delete(ref.threadId) === true;
-      // Pages load one at a time, so one request here covers every thread that waits behind this.
-      // Threads past the server's limit have none, so an answer without this one is not repeated
-      // for each of them.
-      if (
-        looks !== undefined &&
-        !hasLook &&
-        !isLate &&
-        (yield* Clock.currentTimeMillis) >= (askAgainAt.get(ref.environmentId) ?? 0)
-      ) {
-        yield* registry
-          .run(
-            ref.environmentId,
-            Effect.flatMap(EnvironmentSupervisor.EnvironmentSupervisor, (supervisor) =>
-              Effect.flatMap(SubscriptionRef.get(supervisor.prepared), (prepared) =>
-                Option.isSome(prepared)
-                  ? saveFirstLooks(ref.environmentId, prepared.value, looks.until)
-                  : Effect.void,
-              ),
-            ),
-          )
-          .pipe(Effect.timeoutOption(FIRST_LOOKS_WAIT), Effect.ignore);
-        if (covered.get(ref.environmentId)?.threads.delete(ref.threadId) !== true) {
-          const now = yield* Clock.currentTimeMillis;
-          askAgainAt.set(ref.environmentId, now + FIRST_LOOKS_RETRY_MS);
-        }
-      }
       const unheld = () => isUnheld(ref);
       // Without the history controller a client cannot page past a saved bounded window.
       if (Option.isNone(historyController) || !unheld()) return;
-      yield* registry
-        .run(
-          ref.environmentId,
-          saveLatestThreadPage(ref.threadId, unheld, { cache, snapshotLoader, historyGap }),
-        )
-        .pipe(
-          Effect.catch((error) =>
-            Effect.logWarning("Could not save the thread's latest page.").pipe(
-              Effect.annotateLogs({ ...ref, ...safeErrorLogAttributes(error) }),
-            ),
+      let looked = false;
+      // Runs inside the page queue: a page that waits for a connection must wait for the first
+      // looks of that connection, not of the one it was queued under.
+      const loadFirstLooks = Effect.gen(function* () {
+        if (looked) return;
+        const loading = firstLooks.get(ref.environmentId);
+        const isLate =
+          loading !== undefined &&
+          Option.isNone(yield* Effect.timeoutOption(Deferred.await(loading), FIRST_LOOKS_WAIT));
+        const looks = covered.get(ref.environmentId);
+        const hasLook = looks?.threads.delete(ref.threadId) === true;
+        // One request here covers every thread that waits behind this. Threads past the server's
+        // limit have none, so an answer without this one is not repeated for each of them.
+        if (
+          looks !== undefined &&
+          !hasLook &&
+          !isLate &&
+          (yield* Clock.currentTimeMillis) >= (askAgainAt.get(ref.environmentId) ?? 0)
+        ) {
+          yield* registry
+            .run(
+              ref.environmentId,
+              Effect.flatMap(EnvironmentSupervisor.EnvironmentSupervisor, (supervisor) =>
+                Effect.flatMap(SubscriptionRef.get(supervisor.prepared), (prepared) =>
+                  Option.isSome(prepared)
+                    ? saveFirstLooks(ref.environmentId, prepared.value, looks.until)
+                    : Effect.void,
+                ),
+              ),
+            )
+            .pipe(Effect.timeoutOption(FIRST_LOOKS_WAIT), Effect.ignore);
+          if (covered.get(ref.environmentId)?.threads.delete(ref.threadId) !== true) {
+            const now = yield* Clock.currentTimeMillis;
+            askAgainAt.set(ref.environmentId, now + FIRST_LOOKS_RETRY_MS);
+          }
+        }
+        looked = true;
+      });
+      const save = loadFirstLooks.pipe(
+        Effect.andThen(
+          Effect.suspend(() =>
+            unheld()
+              ? saveLatestThreadPage(ref.threadId, unheld, { cache, snapshotLoader, historyGap })
+              : Effect.void,
           ),
-        );
+        ),
+      );
+      const removed = SubscriptionRef.changes(registry.entries).pipe(
+        Stream.filter((entries) => !entries.has(ref.environmentId)),
+      );
+      // Waits for a connection and for opening threads, and starts over if either interrupts it.
+      const saveWhenClear = Effect.map(EnvironmentSupervisor.EnvironmentSupervisor, ({ session }) =>
+        Stream.zipLatestWith(
+          SubscriptionRef.changes(session),
+          SubscriptionRef.changes(anyOpening),
+          (current, opening) => Option.isSome(current) && !opening,
+        ).pipe(
+          Stream.changes,
+          Stream.switchMap((clear) => (clear ? Stream.fromEffect(save) : Stream.empty)),
+        ),
+      );
+      yield* registry.followStream(ref.environmentId, Stream.unwrap(saveWhenClear)).pipe(
+        Stream.merge(removed),
+        Stream.runHead,
+        Effect.catch((error) =>
+          Effect.logWarning("Could not save the thread's latest page.").pipe(
+            Effect.annotateLogs({ ...ref, ...safeErrorLogAttributes(error) }),
+          ),
+        ),
+      );
     }),
     saveFirstLooks,
   });
