@@ -21,6 +21,7 @@ import {
 } from "./shellPullRequests.ts";
 
 export interface ShellSnapshotOptions {
+  /** Also leaves out idle workflow steps, which thread families serve too. */
   readonly omitIdleSubagents?: boolean;
   readonly omitOlderSettled?: boolean;
   /** The cursor of held rows loaded with these omissions; the server may answer `resumable`. */
@@ -55,7 +56,9 @@ export const fetchEnvironmentShellSnapshot = Effect.fn(
 ) {
   const endpoint = {
     query: {
-      ...(input.omitIdleSubagents === true ? { omitIdleSubagents: "1" } : {}),
+      ...(input.omitIdleSubagents === true
+        ? { omitIdleSubagents: "1", omitIdleWorkflowSteps: "1" }
+        : {}),
       ...(input.omitOlderSettled === true ? { omitOlderSettled: "1" } : {}),
       ...(input.resumeFrom === undefined ? {} : { resumeFrom: String(input.resumeFrom) }),
       ...(input.compactShell === false ? {} : { compactShell: "1" }),
