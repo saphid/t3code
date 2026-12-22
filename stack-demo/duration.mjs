@@ -1,5 +1,6 @@
 /** Formats a run time in milliseconds for a thread row. */
 export function formatDuration(ms) {
   const seconds = Math.round(ms / 1000);
-  return `${seconds}s`;
+  if (seconds < 60) return `${seconds}s`;
+  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
