@@ -937,6 +937,7 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
       after,
       omitIdleSubagents: identity.omitIdleSubagents,
       omitOlderSettled: identity.omitOlderSettled,
+      omitIdleWorkflowSteps: identity.omitIdleWorkflowSteps === true,
     });
     if (Option.isNone(answer)) return false;
     const deltas = answer.value.filter((item): item is ShellStreamEvent => "sequence" in item);

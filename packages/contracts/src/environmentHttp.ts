@@ -708,6 +708,7 @@ export const EnvironmentOrchestrationShellChangesQuery = Schema.Struct({
   after: Schema.String,
   omitIdleSubagents: Schema.optionalKey(Schema.String),
   omitOlderSettled: Schema.optionalKey(Schema.String),
+  omitIdleWorkflowSteps: Schema.optionalKey(Schema.String),
   compactShell: Schema.optionalKey(Schema.String),
 });
 

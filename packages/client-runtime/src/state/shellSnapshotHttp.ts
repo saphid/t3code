@@ -129,6 +129,7 @@ export interface ShellChangesOptions {
   readonly after: number;
   readonly omitIdleSubagents: boolean;
   readonly omitOlderSettled: boolean;
+  readonly omitIdleWorkflowSteps: boolean;
 }
 
 const fetchEnvironmentShellChanges = Effect.fn("clientRuntime.state.fetchEnvironmentShellChanges")(
@@ -141,6 +142,7 @@ const fetchEnvironmentShellChanges = Effect.fn("clientRuntime.state.fetchEnviron
         after: String(input.after),
         ...(input.omitIdleSubagents ? { omitIdleSubagents: "1" } : {}),
         ...(input.omitOlderSettled ? { omitOlderSettled: "1" } : {}),
+        ...(input.omitIdleWorkflowSteps ? { omitIdleWorkflowSteps: "1" } : {}),
         compactShell: "1",
       },
     };

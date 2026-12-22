@@ -552,8 +552,12 @@ describe("Spec: Environment Shell Synchronization", () => {
             Effect.as(
               Response.json(
                 encodeShellChanges({
+                  // Without the flag the host trusts that this client holds an omitted step.
                   changes:
-                    url.searchParams.get("after") === String(CACHED_SEQUENCE) ? changes : null,
+                    url.searchParams.get("after") === String(CACHED_SEQUENCE) &&
+                    url.searchParams.get("omitIdleWorkflowSteps") === "1"
+                      ? changes
+                      : null,
                 }),
               ),
             ),

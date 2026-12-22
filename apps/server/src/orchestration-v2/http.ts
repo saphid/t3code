@@ -273,6 +273,7 @@ export const layer = HttpApiBuilder.group(
             afterSequence: after,
             omitIdleSubagents: query.omitIdleSubagents === "1",
             omitOlderSettled: query.omitOlderSettled === "1",
+            omitIdleWorkflowSteps: query.omitIdleWorkflowSteps === "1",
             compactShell: query.compactShell === "1",
           }).pipe(
             traceLocalHandlerWork,
