@@ -1941,9 +1941,6 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
   return state;
 });
 
-/** A server too busy to answer first looks must not hold back the full pages for long. */
-const FIRST_LOOKS_WAIT = "3 seconds";
-
 /**
  * Every open thread's live state, synced once per thread and shared by everyone reading it.
  * The sync starts with the first reader and stops as soon as the last one leaves; its resume
@@ -2160,7 +2157,7 @@ const make = Effect.gen(function* () {
               );
             }),
           )
-          .pipe(Effect.timeoutOption(FIRST_LOOKS_WAIT), Effect.ignore);
+          .pipe(Effect.ignore);
       },
     ),
   });
