@@ -352,6 +352,7 @@ import {
   useThreadLastVisitedAt,
   useQuietThreadVisibleTurnItems,
   useThreadError,
+  useShownThreadStatus,
   useThreadStatus,
   useThreadHistory,
   useDescendantSubagentShells,
@@ -723,12 +724,13 @@ export default function ChatView(props: ChatViewProps) {
     : null;
   const threadStatus = useThreadStatus(routeThreadDetailRef);
   const threadSyncError = useThreadError(routeThreadDetailRef);
-  const threadSyncPhase = resolveThreadSyncPhase({
+  const threadSync = {
     detailExists: serverProjection !== null,
     shellExists: serverThread !== null,
-    status: threadStatus,
     hasError: threadSyncError !== null,
-  });
+  };
+  const threadSyncPhase = resolveThreadSyncPhase({ ...threadSync, status: threadStatus });
+  const shownThreadStatus = useShownThreadStatus(routeThreadDetailRef);
   const syncingPrimaryThread =
     environmentId === primaryEnvironment?.environmentId &&
     threadSyncError === null &&
@@ -740,7 +742,10 @@ export default function ChatView(props: ChatViewProps) {
   );
   const threadDetailLoading = threadSyncPhase === "loading";
   // Held back briefly, so a quick sync does not flash a status line at the end of the timeline.
-  const delayedThreadSyncPhase = useDelayedStatus(routeThreadKey, threadSyncPhase);
+  const delayedThreadSyncPhase = useDelayedStatus(
+    routeThreadKey,
+    resolveThreadSyncPhase({ ...threadSync, status: shownThreadStatus }),
+  );
   const activeProviderThread = serverProjection?.providerThreads.find(
     (thread) => thread.id === serverProjection.thread.activeProviderThreadId,
   );

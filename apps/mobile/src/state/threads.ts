@@ -8,6 +8,7 @@ import {
   EMPTY_ENVIRONMENT_THREAD_STATE,
   type EnvironmentThreadState,
   createOlderSettledThreadAtoms,
+  createShownThreadStatusAtom,
   createThreadEnvironmentAtoms,
   createThreadFamilyAtoms,
 } from "@t3tools/client-runtime/state/threads";
@@ -98,8 +99,13 @@ export const steadyShellsHoldingAtom = steadyShells.holdingAtom;
 export const staleThreadRowEnvironmentIdsAtom = steadyShells.staleRowEnvironmentIdsAtom;
 /** The same, for hosts checking in rather than retrying: the header's syncing status. */
 export const syncingThreadsEnvironmentIdsAtom = steadyShells.syncingEnvironmentIdsAtom;
-/** The environment's socket has not answered since the app came back. */
-export const unconfirmedEnvironmentAtom = steadyShells.unconfirmedAtom;
+/** The thread's status as its screen shows it; the shared rule. */
+export const shownThreadStatusAtom = createShownThreadStatusAtom({
+  threadStateAtom: environmentThreads.stateAtom,
+  threadShellAtom: environmentThreadShells.quietThreadShellAtom,
+  shellStatusAtom: environmentShell.statusAtom,
+  unconfirmedAtom: steadyShells.unconfirmedAtom,
+});
 
 /** Shows every environment's latest rows now, for an action that plans from the list. */
 export function showLatestThreadRows() {
