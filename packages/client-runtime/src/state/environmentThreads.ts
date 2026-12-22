@@ -65,6 +65,7 @@ import {
   recordProjectionArrayReplacement,
   restoreCachedProjectionVisibility,
 } from "./orchestrationV2Projection.ts";
+import { makeSavedThreadLimit } from "./savedThreadLimit.ts";
 import { THREAD_SNAPSHOT_IDLE_TTL_MS } from "./threadRetention.ts";
 import { removedEnvironmentIds } from "./environmentStreams.ts";
 import { followStreamInEnvironment } from "./runtime.ts";
@@ -1996,6 +1997,30 @@ const make = Effect.gen(function* () {
   const cache = yield* Persistence.EnvironmentCacheStore;
   const snapshotLoader = yield* ThreadSnapshotLoader.ThreadSnapshotLoader;
   const historyGap = yield* ClientCapabilities.TimelineHistoryGaps;
+  // Made before `resumes`, whose release uses it, so that it closes after them.
+  const useSavedThread = yield* makeSavedThreadLimit({
+    held: (environmentId) =>
+      SubscriptionRef.getUnsafe(registry.entries).has(environmentId)
+        ? new Set(
+            Array.from(
+              activeResumes.get(environmentId)?.keys() ?? [],
+              (key) => parseThreadKey(key).threadId,
+            ),
+          )
+        : null,
+    isConnected: (environmentId) =>
+      registry
+        .run(
+          environmentId,
+          Effect.flatMap(EnvironmentSupervisor.EnvironmentSupervisor, ({ session }) =>
+            SubscriptionRef.get(session),
+          ),
+        )
+        .pipe(
+          Effect.map(Option.isSome),
+          Effect.orElseSucceed(() => false),
+        ),
+  });
   const activeResumes = new Map<EnvironmentIdType, Map<string, ThreadResumeCache>>();
   const activeStateKeys = new Set<string>();
   const firstLooks = new Map<EnvironmentIdType, Deferred.Deferred<void>>();
@@ -2043,8 +2068,8 @@ const make = Effect.gen(function* () {
             if (entries === undefined || entries.get(key) !== cache) return;
             entries.delete(key);
             if (entries.size === 0) activeResumes.delete(environmentId);
-          }),
-      ),
+          }).pipe(Effect.andThen(useSavedThread(parseThreadKey(key), "open"))),
+      ).pipe(Effect.tap(() => useSavedThread(parseThreadKey(key), "open"))),
     idleTimeToLive: THREAD_SNAPSHOT_IDLE_TTL_MS,
   });
   // Clear idle resume snapshots on explicit removal when no live thread sync owns them;
@@ -2178,6 +2203,7 @@ const make = Effect.gen(function* () {
       yield* historyController.value.reconcilePendingWork(ref.environmentId, ref.threadId);
     }),
     saveLatestPage: Effect.fn("EnvironmentThreads.saveLatestPage")(function* (ref) {
+      yield* useSavedThread(ref, "save");
       const unheld = () => isUnheld(ref);
       // Without the history controller a client cannot page past a saved bounded window.
       if (Option.isNone(historyController) || !unheld()) return;
