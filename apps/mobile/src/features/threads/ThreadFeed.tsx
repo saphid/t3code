@@ -669,32 +669,39 @@ function AssistantShareButton(props: {
   );
 }
 
+type ImageSize = { readonly width: number; readonly height: number };
+
+function loneImageFrame(maxWidth: number, size: ImageSize | null | undefined) {
+  return (
+    (size &&
+      resolveMarkdownImageDisplaySize({
+        sourceWidth: size.width,
+        sourceHeight: size.height,
+        availableWidth: maxWidth,
+      })) ?? { width: Math.min(maxWidth, MARKDOWN_IMAGE_MAX_WIDTH), aspectRatio: 1.3 }
+  );
+}
+
 function MessageImage(props: {
   readonly source: ComponentPropsWithRef<typeof ExpoImage>["source"];
   readonly className: string;
   readonly maxWidth?: number;
   readonly height?: number;
+  readonly sentSize?: ImageSize | undefined;
   readonly accessibilityLabel: string;
   readonly handoff?: SentImageHandoff;
   readonly onPress: () => void;
-  readonly onLoad?: (size: { readonly width: number; readonly height: number }) => void;
+  readonly onLoad?: (size: ImageSize) => void;
   readonly onError?: () => void;
 }) {
   const imageStyle = useResolveClassNames(props.className);
-  const [loadedSize, setSize] = useState<{ width: number; height: number } | null>(null);
+  const [loadedSize, setSize] = useState<ImageSize | null>(null);
   // Until it loads, assume a handed-off image is a photo larger than the bubble's caps.
   const size =
     loadedSize ??
+    props.sentSize ??
     (props.handoff ? { width: props.handoff.aspectRatio * 4096, height: 4096 } : null);
   const contentFit = props.maxWidth === undefined ? "cover" : "contain";
-  const displaySize =
-    props.maxWidth !== undefined && size !== null
-      ? resolveMarkdownImageDisplaySize({
-          sourceWidth: size.width,
-          sourceHeight: size.height,
-          availableWidth: props.maxWidth,
-        })
-      : null;
   return (
     <ZoomableImagePressable
       accessibilityRole="imagebutton"
@@ -704,10 +711,7 @@ function MessageImage(props: {
         imageStyle,
         { overflow: "hidden" },
         props.maxWidth !== undefined
-          ? (displaySize ?? {
-              width: Math.min(props.maxWidth, MARKDOWN_IMAGE_MAX_WIDTH),
-              aspectRatio: 1.3,
-            })
+          ? loneImageFrame(props.maxWidth, size)
           : props.height !== undefined
             ? { height: props.height }
             : undefined,
@@ -738,6 +742,7 @@ function MessageAttachmentImage(props: {
   readonly className: string;
   readonly maxWidth?: number;
   readonly height?: number;
+  readonly sentSize?: ImageSize | undefined;
   readonly handoff?: SentImageHandoff;
   readonly onImageLoad?: (image: SentImageHandoff) => void;
   readonly onPressPreview: (source: FilePreviewSource) => void;
@@ -764,7 +769,7 @@ function MessageAttachmentImage(props: {
         className={`${props.className} items-center justify-center`}
         style={
           props.maxWidth !== undefined
-            ? { width: Math.min(props.maxWidth, MARKDOWN_IMAGE_MAX_WIDTH), aspectRatio: 1.3 }
+            ? loneImageFrame(props.maxWidth, props.sentSize)
             : props.height !== undefined
               ? { height: props.height }
               : undefined
@@ -783,6 +788,7 @@ function MessageAttachmentImage(props: {
         className={props.className}
         maxWidth={props.maxWidth}
         height={props.height}
+        sentSize={props.sentSize}
         accessibilityLabel={gt`Open ${{ name: props.name }}`}
         {...handoffProps(handoff)}
         onPress={() => props.onPressPreview(withGallery({ ...previewSource, sourceIdentifier }))}
@@ -1107,6 +1113,7 @@ function UserMessageMedia(props: {
           attachmentId={attachment.id}
           name={attachment.name}
           mimeType={attachment.mimeType}
+          sentSize={attachment.imageDimensions}
           {...imageProps(props.pendingAttachments.length + index)}
           {...handoffProps(sentImageHandoff(props.messageId, index))}
           onPressPreview={props.onPressPreview}

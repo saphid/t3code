@@ -34,6 +34,7 @@ import {
 } from "../../session-logic";
 import {
   type ChatFileAttachment,
+  type ChatImageAttachment,
   isFileAttachment,
   isImageAttachment,
   isVideoAttachment,
@@ -116,16 +117,30 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 const MEDIA_EDGE_CLASS_NAME =
   "relative after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/9 dark:after:ring-white/12";
 
-// Attachments carry no dimensions, so the frame keeps its 192px reservation until the image
+type ImageDimensions = NonNullable<ChatImageAttachment["imageDimensions"]>;
+
+function loneImageFrameStyle(dimensions: ImageDimensions) {
+  const frame = loneImageFrameSize(dimensions);
+  return {
+    width: frame.width,
+    // A narrower column shrinks the frame through its aspect ratio.
+    aspectRatio: `${frame.width} / ${frame.height}`,
+    minHeight: Math.min(LONE_IMAGE_MIN_SIDE_PX, frame.height),
+  };
+}
+
+// An image sent before attachments recorded their dimensions keeps a 192px reservation until it
 // loads. Most screenshots fill that height; only a short image that loads on screen shrinks it.
 function LoneMessageImage({
   name,
   mimeType,
   src,
+  sentDimensions,
 }: {
   readonly name: string;
   readonly mimeType: string;
   readonly src: string;
+  readonly sentDimensions: ImageDimensions | undefined;
 }) {
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
   const measure = (image: HTMLImageElement | null) => {
@@ -133,7 +148,7 @@ function LoneMessageImage({
     if (image.naturalWidth <= 0 || image.naturalHeight <= 0) return;
     setNatural({ width: image.naturalWidth, height: image.naturalHeight });
   };
-  const frame = natural ? loneImageFrameSize(natural) : null;
+  const dimensions = natural ?? sentDimensions;
   return (
     <AttachmentImage
       ref={measure}
@@ -146,18 +161,9 @@ function LoneMessageImage({
       onLoad={(event) => measure(event.currentTarget)}
       className={cn(
         "block max-w-full transform-gpu object-contain",
-        frame ? "h-auto" : "h-48 w-auto min-w-24",
+        dimensions ? "h-auto" : "h-48 w-auto min-w-24",
       )}
-      style={
-        frame
-          ? {
-              width: frame.width,
-              // A narrower column shrinks the frame through its aspect ratio.
-              aspectRatio: `${frame.width} / ${frame.height}`,
-              minHeight: Math.min(LONE_IMAGE_MIN_SIDE_PX, frame.height),
-            }
-          : undefined
-      }
+      style={dimensions && loneImageFrameStyle(dimensions)}
     />
   );
 }
@@ -1017,6 +1023,7 @@ function UserTimelineRow({
                     name={image.name}
                     mimeType={image.mimeType}
                     src={image.previewUrl}
+                    sentDimensions={image.imageDimensions}
                   />
                 ) : (
                   <AttachmentImage
@@ -1039,9 +1046,15 @@ function UserTimelineRow({
               <div
                 className={cn(
                   "flex min-h-[72px] items-center justify-center px-2 py-3 text-center text-2xs text-muted-foreground/70",
-                  loneImage && "h-48 w-64 max-w-full",
+                  loneImage &&
+                    (image.imageDimensions ? "min-h-0 max-w-full" : "h-48 w-64 max-w-full"),
                   collage && "h-full",
                 )}
+                style={
+                  loneImage && image.imageDimensions
+                    ? loneImageFrameStyle(image.imageDimensions)
+                    : undefined
+                }
               >
                 {image.name}
               </div>
