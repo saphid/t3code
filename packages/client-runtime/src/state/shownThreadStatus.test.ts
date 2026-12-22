@@ -52,6 +52,14 @@ describe("shownThreadStatus", () => {
     expect(shown({ row: row("newer", 9) })).toBe("synchronizing");
     expect(shown({ row: row("new", 9) })).toBe("synchronizing");
     expect(shown({ row: row("newer", null) })).toBe("synchronizing");
+    // Saved before the turn finished, as when someone sends a message and leaves at once.
+    const unfinished = {
+      status: "synchronizing" as const,
+      data: Option.some({ ...v2Projection, runs: [run("old", 1), run("new", null)] }),
+      error: Option.none(),
+    };
+    expect(shown({ state: unfinished })).toBe("synchronizing");
+    expect(shown({ state: unfinished, row: row("new", null) })).toBe("synchronizing");
     expect(shown({ row: null })).toBe("synchronizing");
     expect(shown({ isListLive: false })).toBe("synchronizing");
   });
