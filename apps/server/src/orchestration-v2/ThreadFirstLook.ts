@@ -58,6 +58,11 @@ const buildThreadFirstLook = Effect.fn("ThreadFirstLook.build")(function* (threa
   const { projection } = bounded;
   const items = projection.visibleTurnItems.map((row) => row.item);
   const runIds = new Set(items.map((item) => item.runId));
+  // Messages inside folded work stay out. A follow-up queued behind a run has no row yet.
+  const messageIds = new Set([
+    ...items.flatMap((item) => ("messageId" in item ? [item.messageId] : [])),
+    ...projection.runs.flatMap((run) => (run.status === "queued" ? [run.userMessageId] : [])),
+  ]);
   const checkpointIds = new Set(
     items.flatMap((item) => (item.type === "checkpoint" ? [item.checkpointId] : [])),
   );
@@ -72,6 +77,7 @@ const buildThreadFirstLook = Effect.fn("ThreadFirstLook.build")(function* (threa
             (run, index) =>
               index === projection.runs.length - 1 || run.status === "queued" || runIds.has(run.id),
           ),
+          messages: projection.messages.filter((message) => messageIds.has(message.id)),
           checkpoints: projection.checkpoints.filter((entry) => checkpointIds.has(entry.id)),
         },
       },
