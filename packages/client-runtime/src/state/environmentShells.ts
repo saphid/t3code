@@ -1181,7 +1181,10 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
           }),
         );
         const omission = {
-          ...(omitIdleSubagents ? { omitIdleSubagents: true as const } : {}),
+          // Older servers ignore the steps' flag and send them, which lists hide.
+          ...(omitIdleSubagents
+            ? { omitIdleSubagents: true as const, omitIdleWorkflowSteps: true as const }
+            : {}),
           ...(omitOlderSettled ? { omitOlderSettled: true as const } : {}),
           compactShell: true as const,
           compactIds: true as const,
