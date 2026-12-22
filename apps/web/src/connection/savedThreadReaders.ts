@@ -24,22 +24,14 @@ const lockReaders = (locks: LockManager): SavedThreadReaders => ({
       }),
       (released) => Effect.sync(() => released.resolve()),
     ).pipe(Effect.asVoid),
+  // Asks and takes no lock, so two tabs that clean up at once pick the same page.
   claim: (ref) =>
-    Effect.acquireRelease(
-      Effect.promise(async () => {
-        const released = Promise.withResolvers<void>();
-        const claimed = await new Promise<boolean>((resolve) => {
-          locks
-            .request(readerName(ref), { ifAvailable: true }, (lock) => {
-              resolve(lock !== null);
-              return lock === null ? undefined : released.promise;
-            })
-            .catch(() => resolve(false));
-        });
-        return { claimed, released };
-      }),
-      ({ released }) => Effect.sync(() => released.resolve()),
-    ).pipe(Effect.map(({ claimed }) => claimed)),
+    Effect.promise(() =>
+      locks.query().then(
+        ({ held = [] }) => !held.some(({ name }) => name === readerName(ref)),
+        () => false,
+      ),
+    ),
 });
 
 /**

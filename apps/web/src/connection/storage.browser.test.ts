@@ -63,10 +63,14 @@ describe("IndexedDB thread cache", () => {
       );
       expect(yield* cache.listThreads(environmentId)).toEqual([{ threadId, savedAt: 2_000 }]);
 
-      const claim = (id: ThreadId) => Effect.scoped(readers.claim({ environmentId, threadId: id }));
+      const claim = (id: ThreadId) => readers.claim({ environmentId, threadId: id });
       yield* readers.hold({ environmentId, threadId });
       expect(yield* claim(threadId)).toBe(false);
-      expect(yield* claim(ThreadId.make("unread"))).toBe(true);
+      const unread = claim(ThreadId.make("unread"));
+      expect(yield* Effect.all([unread, unread], { concurrency: "unbounded" })).toEqual([
+        true,
+        true,
+      ]);
 
       yield* cache.removeThread(environmentId, threadId);
       expect(yield* cache.listThreads(environmentId)).toEqual([]);
@@ -84,7 +88,7 @@ describe("saved thread readers without Web Locks", () => {
         threadId: ThreadId.make(id),
       });
       yield* reading.hold(ref("read"));
-      const claims = ["read", "unread"].map((id) => Effect.scoped(trimming.claim(ref(id))));
+      const claims = ["read", "unread"].map((id) => trimming.claim(ref(id)));
       expect(yield* Effect.all(claims, { concurrency: "unbounded" })).toEqual([false, true]);
     }),
   );

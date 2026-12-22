@@ -87,7 +87,7 @@ describe("makeLimitedThreadCache", () => {
     }).pipe(Effect.scoped);
   });
 
-  it.effect("keeps the oldest page while another tab reads it", () => {
+  it.effect("keeps a page that another tab reads, or saves during the pass", () => {
     const { pages, reading, open } = setup();
     return Effect.gen(function* () {
       const save = yield* open();
@@ -96,8 +96,12 @@ describe("makeLimitedThreadCache", () => {
       reading.add(id(0));
       yield* TestClock.setTime(1_000);
       yield* save(busy, id(229));
+      yield* TestClock.adjust("11 seconds");
+      pages.get(busy)!.set(id(25), 12_000);
       yield* TestClock.adjust("1 minute");
-      expect([...pages.get(busy)!.keys()].sort()).toEqual([id(0), ...range(31, 230)].sort());
+      expect([...pages.get(busy)!.keys()].sort()).toEqual(
+        [id(0), id(25), ...range(32, 230)].sort(),
+      );
     }).pipe(Effect.scoped);
   });
 
@@ -132,7 +136,7 @@ describe("makeLimitedThreadCache", () => {
       expect(state.lists).toBe(1);
       yield* save(busy, id(200));
       yield* TestClock.adjust("1 minute");
-      expect(state.lists).toBe(2);
+      expect(state.lists).toBe(3);
       expect(pages.get(busy)!.size).toBe(200);
     }).pipe(Effect.scoped);
   });

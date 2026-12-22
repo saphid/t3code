@@ -206,8 +206,8 @@ export class EnvironmentOwnedDataCleanup extends Context.Reference<{
  */
 export class SavedThreadReaders extends Context.Reference<{
   readonly hold: (ref: ScopedThreadRef) => Effect.Effect<void, never, Scope.Scope>;
-  /** Reserves the copy for removal. False while a reader holds the thread. */
-  readonly claim: (ref: ScopedThreadRef) => Effect.Effect<boolean, never, Scope.Scope>;
+  /** Whether the copy may be removed. False while a reader holds the thread. */
+  readonly claim: (ref: ScopedThreadRef) => Effect.Effect<boolean>;
 }>("@t3tools/client-runtime/platform/persistence/SavedThreadReaders", {
   defaultValue: () => ({ hold: () => Effect.void, claim: () => Effect.succeed(true) }),
 }) {}
