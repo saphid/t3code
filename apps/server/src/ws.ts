@@ -4739,7 +4739,8 @@ const layerWsRpc = (
             Effect.fnUntraced(function* (input) {
               const path = yield* Path.Path;
               // Only over a tunnel or from a public address: nearby, the image itself is as fast.
-              const offerThumbnail = directFileAttachments === undefined;
+              const offerThumbnail =
+                directFileAttachments === undefined || input.onMobileData === true;
               if (
                 input.resource._tag === "attachment" ||
                 input.resource._tag === "native-app-icon" ||

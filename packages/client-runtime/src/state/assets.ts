@@ -295,8 +295,10 @@ export function createAssetEnvironmentAtoms<R, E>(
     readonly environmentId: EnvironmentId;
     readonly httpBaseUrl: string;
   } | null>,
+  onMobileData: Effect.Effect<boolean> = Effect.succeed(false),
 ) {
-  const execute = Effect.fn("assets.createUrl")(function* (input: AssetCreateUrlInput) {
+  const execute = Effect.fn("assets.createUrl")(function* (target: AssetCreateUrlInput) {
+    const input = (yield* onMobileData) ? { ...target, onMobileData: true as const } : target;
     const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
     const minter = yield* AssetUrlMinter.AssetUrlMinter;
     const result = yield* minter.mint(input).pipe(Effect.result);

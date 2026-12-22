@@ -33,6 +33,14 @@ const mobileNetworkState = createMobileNetworkState({
   addAppStateListener: (listener) => AppState.addEventListener("change", listener),
 });
 
+export const onMobileData = Effect.tryPromise({
+  try: mobileNetworkState.readNetworkState,
+  catch: () => undefined,
+}).pipe(
+  Effect.map((state) => state.type === Network.NetworkStateType.CELLULAR),
+  Effect.orElseSucceed(() => false),
+);
+
 const layerConnectivity = mobileNetworkState.layerConnectivity;
 const networkPathChanges = mobileNetworkState.networkPathChanges;
 

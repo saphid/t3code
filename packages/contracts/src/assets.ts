@@ -83,6 +83,8 @@ export type AssetResource = typeof AssetResource.Type;
 
 export const AssetCreateUrlInput = Schema.Struct({
   resource: AssetResource,
+  /** The line is slow even where the route looks near, such as Tailscale on the road. */
+  onMobileData: Schema.optionalKey(Schema.Literal(true)),
 });
 export type AssetCreateUrlInput = typeof AssetCreateUrlInput.Type;
 

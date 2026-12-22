@@ -11,11 +11,13 @@ import {
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useState } from "react";
 
 import { connectionAtomRuntime } from "../connection/runtime.ts";
+import { currentNetworkPath } from "../platform/deviceSignals.ts";
 import { environmentPresentations } from "./environments.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { environmentSession } from "./server.ts";
@@ -27,7 +29,11 @@ const NO_CONNECTION_PHASE_ATOM = Atom.make<EnvironmentConnectionPhase | undefine
 const NONE_CONNECTION_ATOM = Atom.make(Option.none<{ readonly httpBaseUrl: string }>());
 
 /** Signed URLs for a host's files and message attachments, as apps/mobile mints them. */
-export const assetEnvironment = createAssetEnvironmentAtoms(connectionAtomRuntime);
+export const assetEnvironment = createAssetEnvironmentAtoms(
+  connectionAtomRuntime,
+  undefined,
+  Effect.sync(() => currentNetworkPath().kind === "cellular"),
+);
 
 /** A project's favicon URL, shared by every row that shows the project. */
 export const projectFaviconUrlAtom = createProjectFaviconUrlAtomFamily({
