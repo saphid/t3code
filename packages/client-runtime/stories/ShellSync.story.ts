@@ -566,7 +566,11 @@ describe("Spec: Environment Shell Synchronization", () => {
   it.effect(
     "shows what changed before the socket is live, and skips those rows when the socket replays them",
     () => {
-      const relay = Shell.familyBox("env-early-changes");
+      const omissions = { shellThreadFamilies: true, shellOlderSettled: true };
+      const relay = Shell.box("env-early-changes", {
+        capabilities: { repositoryIdentity: true, threadFirstLooks: true, ...omissions },
+        serverConfig: omissions,
+      });
       const changed = Shell.threadUpdated(CACHED_SEQUENCE + 2, { title: "Finished while away" });
       return Story.make({
         name: "shell-early-changes",
