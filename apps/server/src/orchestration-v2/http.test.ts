@@ -513,6 +513,7 @@ it.effect("leaves older settled threads out of the HTTP shell only when asked", 
           readonly projectIdentities?: string;
           readonly threads: ReadonlyArray<{ readonly id: string }>;
           readonly olderSettled?: { readonly counts: ReadonlyArray<unknown> };
+          readonly changes?: ReadonlyArray<{ readonly kind: string; readonly sequence: number }>;
         };
       });
 
@@ -531,6 +532,15 @@ it.effect("leaves older settled threads out of the HTTP shell only when asked", 
     expect(yield* shell(`?resumeFrom=${full.snapshotSequence - 1}`)).toEqual({ resumable: true });
     for (const cursor of [full.snapshotSequence + 1, "x"]) {
       expect((yield* shell(`?omitOlderSettled=1&resumeFrom=${cursor}`)).threads).toHaveLength(26);
+    }
+
+    // A client whose socket is still opening gets the rows after its cursor and where they end.
+    const caughtUp = yield* shell(`/changes?after=${full.snapshotSequence - 1}`);
+    expect(caughtUp.changes?.map((item) => item.kind)).toEqual(["thread.updated", "cursor"]);
+    expect(caughtUp.changes?.at(-1)?.sequence).toBe(full.snapshotSequence);
+    expect(yield* shell(`/changes?after=${full.snapshotSequence}`)).toEqual({ changes: [] });
+    for (const cursor of [full.snapshotSequence + 1, "x"]) {
+      expect(yield* shell(`/changes?after=${cursor}`)).toEqual({ changes: null });
     }
 
     const readText = (query: string) =>
@@ -553,6 +563,48 @@ it.effect("leaves older settled threads out of the HTTP shell only when asked", 
     expect(Array.isArray(compactJson.ids)).toBe(true);
     expect(compactText.length).toBeLessThanOrEqual(plainText.length * 0.4);
     expect(yield* decodeShellHttp(compactJson)).toEqual(yield* decodeShellHttp(plainJson));
+
+    // A nested subagent wakes below an idle one the client was never sent. The replay answers that
+    // with a full snapshot, which must wait for the socket.
+    const subagent = (name: string, parentThreadId: ThreadId) => ({
+      id: EventId.make(`create-${name}`),
+      type: "thread.created" as const,
+      threadId: ThreadId.make(name),
+      occurredAt: now,
+      payload: {
+        ...thread,
+        id: ThreadId.make(name),
+        lineage: {
+          rootThreadId: thread.id,
+          parentThreadId,
+          relationshipToParent: "subagent" as const,
+        },
+      },
+    });
+    yield* eventSink.write({
+      events: [subagent("middle", thread.id), subagent("leaf", ThreadId.make("middle"))],
+    });
+    const beforeWake = (yield* shell("")).snapshotSequence;
+    yield* eventSink.write({
+      events: [
+        {
+          id: EventId.make("wake-leaf"),
+          type: "run.created",
+          threadId: ThreadId.make("leaf"),
+          occurredAt: now,
+          payload: {
+            ...rolledBackRun,
+            id: RunId.make("run:leaf"),
+            threadId: ThreadId.make("leaf"),
+            status: "running",
+            completedAt: null,
+          },
+        },
+      ],
+    });
+    expect(yield* shell(`/changes?omitIdleSubagents=1&after=${beforeWake}`)).toEqual({
+      changes: null,
+    });
   }),
 );
 
