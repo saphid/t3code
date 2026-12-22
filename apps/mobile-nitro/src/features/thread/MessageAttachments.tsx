@@ -94,7 +94,9 @@ export function AttachmentImage(props: {
   const serverDimensions = state._tag === "Success" ? state.imageDimensions : undefined;
   rememberImageDimensions(cacheKey, serverDimensions);
   const [measured, setMeasured] = useState<{ width: number; height: number } | undefined>();
-  const dimensions = serverDimensions ?? measured ?? cachedImageDimensions(cacheKey);
+  const sentDimensions = "imageDimensions" in attachment ? attachment.imageDimensions : undefined;
+  const dimensions =
+    serverDimensions ?? measured ?? cachedImageDimensions(cacheKey) ?? sentDimensions;
   const fit = props.fitWidth;
 
   // Older servers send no dimensions; the decoded image gives them.
