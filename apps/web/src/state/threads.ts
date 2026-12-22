@@ -97,7 +97,7 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
 export const shownThreadStatusAtom = createShownThreadStatusAtom({
   threadStateAtom: environmentThreads.stateAtom,
   threadShellAtom: environmentThreadShells.quietThreadShellAtom,
-  shellStatusAtom: environmentShell.statusAtom,
+  rowsConfirmedAtom: environmentShell.rowsConfirmedAtom,
 });
 export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({
   childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,

@@ -103,7 +103,7 @@ export const syncingThreadsEnvironmentIdsAtom = steadyShells.syncingEnvironmentI
 export const shownThreadStatusAtom = createShownThreadStatusAtom({
   threadStateAtom: environmentThreads.stateAtom,
   threadShellAtom: environmentThreadShells.quietThreadShellAtom,
-  shellStatusAtom: environmentShell.statusAtom,
+  rowsConfirmedAtom: environmentShell.rowsConfirmedAtom,
   unconfirmedAtom: steadyShells.unconfirmedAtom,
 });
 

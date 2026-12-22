@@ -40,7 +40,7 @@ const shown = (input: Partial<Parameters<typeof shownThreadStatus>[0]>) =>
       error: Option.none(),
     },
     row: row("new", 5),
-    isListLive: true,
+    isRowConfirmed: true,
     isUnconfirmed: false,
     ...input,
   });
@@ -61,7 +61,7 @@ describe("shownThreadStatus", () => {
     expect(shown({ state: unfinished })).toBe("synchronizing");
     expect(shown({ state: unfinished, row: row("new", null) })).toBe("synchronizing");
     expect(shown({ row: null })).toBe("synchronizing");
-    expect(shown({ isListLive: false })).toBe("synchronizing");
+    expect(shown({ isRowConfirmed: false })).toBe("synchronizing");
   });
 
   it("keeps errors, missing messages and sockets that have not answered visible", () => {

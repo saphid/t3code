@@ -4,7 +4,6 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { parseThreadKey, threadKey } from "./entities.ts";
-import type { EnvironmentShellState } from "./environmentShells.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import {
   EMPTY_ENVIRONMENT_THREAD_STATE,
@@ -22,14 +21,15 @@ type ListRow = Pick<EnvironmentThreadShell, "latestRun">;
 export function shownThreadStatus(input: {
   readonly state: Pick<EnvironmentThreadState, "status" | "data" | "error">;
   readonly row: ListRow | null;
-  readonly isListLive: boolean;
+  /** The current connection vouched for the row, so it shows the thread's latest finish. */
+  readonly isRowConfirmed: boolean;
   readonly isUnconfirmed: boolean;
 }): EnvironmentThreadStatus {
   const { status, data, error } = input.state;
   if (input.isUnconfirmed) return status === "live" ? "synchronizing" : status;
   if (status !== "cached" && status !== "synchronizing") return status;
   const shown = input.row?.latestRun;
-  if (!input.isListLive || Option.isSome(error) || Option.isNone(data) || !shown?.completedAt) {
+  if (!input.isRowConfirmed || Option.isSome(error) || Option.isNone(data) || !shown?.completedAt) {
     return status;
   }
   const saved = data.value.runs.find((run) => run.id === shown.runId);
@@ -44,9 +44,7 @@ export function createShownThreadStatusAtom<E>(input: {
     threadId: ScopedThreadRef["threadId"],
   ) => Atom.Atom<AsyncResult.AsyncResult<EnvironmentThreadState, E>>;
   readonly threadShellAtom: (ref: ScopedThreadRef) => Atom.Atom<ListRow | null>;
-  readonly shellStatusAtom: (
-    environmentId: EnvironmentId,
-  ) => Atom.Atom<EnvironmentShellState["status"]>;
+  readonly rowsConfirmedAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
   /** Only clients whose app can sleep know this. */
   readonly unconfirmedAtom?: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
 }): (ref: ScopedThreadRef) => Atom.Atom<EnvironmentThreadStatus> {
@@ -59,7 +57,7 @@ export function createShownThreadStatusAtom<E>(input: {
           () => EMPTY_ENVIRONMENT_THREAD_STATE,
         ),
         row: get(input.threadShellAtom(ref)),
-        isListLive: get(input.shellStatusAtom(ref.environmentId)) === "live",
+        isRowConfirmed: get(input.rowsConfirmedAtom(ref.environmentId)),
         isUnconfirmed:
           input.unconfirmedAtom !== undefined && get(input.unconfirmedAtom(ref.environmentId)),
       }),

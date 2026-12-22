@@ -120,6 +120,11 @@ function createEnvironmentShellProgressAtoms(
         Atom.withLabel(`environment-shell-status:${environmentId}`),
       ),
     ),
+    rowsConfirmedAtom: Atom.family((environmentId: EnvironmentId) =>
+      Atom.make((get) =>
+        EnvironmentShells.shellRowsConfirmed(get(stateValueAtom(environmentId))),
+      ).pipe(Atom.withLabel(`environment-shell-rows-confirmed:${environmentId}`)),
+    ),
     hasSnapshotAtom: Atom.family((environmentId: EnvironmentId) =>
       Atom.make((get) => Option.isSome(get(stateValueAtom(environmentId)).snapshot)).pipe(
         Atom.withLabel(`environment-shell-has-snapshot:${environmentId}`),
@@ -148,7 +153,8 @@ export function createEnvironmentShellAtoms<R, E>(
     ).pipe(Atom.withLabel(`environment-shell-state-value:${environmentId}`)),
   );
 
-  const { statusAtom, hasSnapshotAtom } = createEnvironmentShellProgressAtoms(stateValueAtom);
+  const { statusAtom, rowsConfirmedAtom, hasSnapshotAtom } =
+    createEnvironmentShellProgressAtoms(stateValueAtom);
 
   return {
     stateAtom,
@@ -157,6 +163,7 @@ export function createEnvironmentShellAtoms<R, E>(
       Atom.make((get) => get(stateValueAtom(id)).commandHistory),
     ),
     statusAtom,
+    rowsConfirmedAtom,
     hasSnapshotAtom,
   };
 }

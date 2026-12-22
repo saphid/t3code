@@ -2,12 +2,15 @@ import {
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2ShellChanges,
   OrchestrationV2ShellStreamItem,
+  RunId,
   ThreadId,
+  type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
   type ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -16,11 +19,14 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as EnvironmentShells from "../src/state/environmentShells.ts";
+import { presentThreadShell } from "../src/state/models.ts";
 import {
   v2Project,
+  v2Projection,
   v2ShellSnapshot,
   v2ThreadShell,
 } from "../src/state/orchestrationV2TestFixtures.ts";
+import { shownThreadStatus } from "../src/state/shownThreadStatus.ts";
 import * as ThreadCommandQueue from "../src/state/threadCommandQueue.ts";
 import { recordRpcStream } from "../testkit/story/Runner.ts";
 import * as Story from "../testkit/story/Story.ts";
@@ -605,6 +611,112 @@ describe("Spec: Environment Shell Synchronization", () => {
       }),
     );
   });
+
+  const finishedAt = DateTime.makeUnsafe("2026-06-20T00:01:00.000Z");
+  const finish = (sequence: number, run: string) =>
+    Shell.threadUpdated(sequence, {
+      latestRunId: RunId.make(run),
+      latestRunCompletedAt: finishedAt,
+    });
+  for (const { answer, changes, through, shown } of [
+    { answer: "nothing changed", changes: [], through: 1, shown: "live" },
+    {
+      answer: "a later run finished",
+      changes: [finish(CACHED_SEQUENCE + 2, "second")],
+      through: 2,
+      shown: "synchronizing",
+    },
+    {
+      answer: "a change for a thread the list lacks",
+      changes: [Shell.threadPatched(CACHED_SEQUENCE + 2, "no-such-thread", { title: "Unknown" })],
+      through: null,
+      shown: "synchronizing",
+    },
+    { answer: "no answer", changes: null, through: null, shown: "synchronizing" },
+  ] as const) {
+    it.effect(
+      `an open thread that holds its finish reads as ${shown} on reconnect: ${answer}`,
+      () => {
+        const box = Shell.familyBox("env-early-confirmed", undefined, { shellChanges: true });
+        const shows = (name: string, status: "live" | "synchronizing", shell: "live" | "opening") =>
+          Shell.expectState(box, name, (current) => {
+            expect(current.status === "live").toBe(shell === "live");
+            expect(
+              shownThreadStatus({
+                state: {
+                  status: "synchronizing",
+                  data: Option.some({
+                    ...v2Projection,
+                    runs: [
+                      { id: RunId.make("first"), completedAt: finishedAt } as OrchestrationV2Run,
+                    ],
+                  }),
+                  error: Option.none(),
+                },
+                row: presentThreadShell(
+                  box.environmentId,
+                  Option.getOrThrow(current.snapshot).threads[0]!,
+                ),
+                isRowConfirmed: EnvironmentShells.shellRowsConfirmed(current),
+                isUnconfirmed: false,
+              }),
+            ).toBe(status);
+          });
+        return Story.make({
+          name: "shell-early-confirmed",
+          hosts: [box],
+          seedStorage: (storage) => Shell.seedCache(storage, box, CACHED_SEQUENCE, FAMILY_ORIGIN),
+        })(
+          Shell.setClock(NOW),
+          Story.do("host answers what changed over HTTP", (state) =>
+            Effect.sync(() => {
+              state.host(box).setHttpHandler("/api/orchestration/shell/changes", ({ url }) =>
+                Effect.succeed(
+                  Response.json(
+                    encodeShellChanges({
+                      changes:
+                        url.searchParams.get("after") === String(CACHED_SEQUENCE)
+                          ? [finish(CACHED_SEQUENCE + 1, "first")]
+                          : changes,
+                    }),
+                  ),
+                ),
+              );
+            }),
+          ),
+          Shell.open(box, { holdConfig: true, http: "resumable" }),
+          Shell.expectSnapshot(box, { await: true, confirmedThrough: CACHED_SEQUENCE + 1 }),
+          shows("the answer brought the finish", "live", "opening"),
+          Shell.releaseConfig(box, { awaitPhase: "connected" }),
+          Shell.acceptSub(box),
+          Shell.push(box, finish(CACHED_SEQUENCE + 1, "first"), Shell.synced(CACHED_SEQUENCE + 1)),
+          Shell.expectLive(box, { sequence: CACHED_SEQUENCE + 1 }),
+          shows("the socket follows the row", "live", "live"),
+
+          Shell.holdConfig(box),
+          Shell.dropSocket(box, { awaitPhase: "cached" }),
+          shows("the old connection vouches for nothing", "synchronizing", "opening"),
+          Story.Client.awaitPhase(box, "backoff"),
+          Story.advance("500 millis"),
+          ...(through === null
+            ? []
+            : [
+                Shell.expectSnapshot(box, {
+                  await: true,
+                  confirmedThrough: CACHED_SEQUENCE + through,
+                }),
+              ]),
+          Shell.releaseConfig(box, { awaitPhase: "connected" }),
+          Shell.acceptSub(box),
+          shows("connected, and the socket has not caught up", shown, "opening"),
+
+          Shell.push(box, finish(CACHED_SEQUENCE + 3, "third")),
+          Shell.expectSnapshot(box, { await: true, sequence: CACHED_SEQUENCE + 3 }),
+          shows("the socket brought a newer row", "synchronizing", "opening"),
+        );
+      },
+    );
+  }
 
   it.effect(
     "aborts stalled early HTTP after 30ms grace on empty cache and falls back to WS snapshot",
