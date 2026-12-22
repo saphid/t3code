@@ -1,6 +1,7 @@
 import type { ThreadId } from "@t3tools/contracts";
 import { boundedSnapshotProjection } from "@t3tools/shared/orchestrationV2BoundedSnapshot";
 import * as Cause from "effect/Cause";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -72,7 +73,7 @@ const fetchEnvironmentThreadFirstLooks = Effect.fn(
     RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization["Service"]
   >;
 }) {
-  const endpoint = { query: { updatedAfter: input.updatedAfter } };
+  const endpoint = { query: { updatedAfter: DateTime.makeUnsafe(input.updatedAfter) } };
   const { looks } = yield* executeAuthenticatedEnvironmentHttpRequest({
     ...input,
     group: "orchestration",
