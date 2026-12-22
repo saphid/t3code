@@ -713,6 +713,7 @@ export const EnvironmentOrchestrationShellChangesQuery = Schema.Struct({
   eventLogId: Schema.optionalKey(Schema.String),
   omitIdleSubagents: Schema.optionalKey(Schema.String),
   omitOlderSettled: Schema.optionalKey(Schema.String),
+  omitIdleWorkflowSteps: Schema.optionalKey(Schema.String),
   compactShell: Schema.optionalKey(Schema.String),
 });
 

@@ -134,6 +134,7 @@ export interface ShellChangesOptions {
   readonly eventLogId: string | undefined;
   readonly omitIdleSubagents: boolean;
   readonly omitOlderSettled: boolean;
+  readonly omitIdleWorkflowSteps: boolean;
 }
 
 const fetchEnvironmentShellChanges = Effect.fn("clientRuntime.state.fetchEnvironmentShellChanges")(
@@ -147,6 +148,7 @@ const fetchEnvironmentShellChanges = Effect.fn("clientRuntime.state.fetchEnviron
         ...(input.eventLogId === undefined ? {} : { eventLogId: input.eventLogId }),
         ...(input.omitIdleSubagents ? { omitIdleSubagents: "1" } : {}),
         ...(input.omitOlderSettled ? { omitOlderSettled: "1" } : {}),
+        ...(input.omitIdleWorkflowSteps ? { omitIdleWorkflowSteps: "1" } : {}),
         compactShell: "1",
       },
     };
