@@ -14,6 +14,7 @@ import {
   ORCHESTRATION_PROTOCOL_HEADER,
   ORCHESTRATION_PROTOCOL_VERSION_TEXT,
   OrchestrationV2AppThread,
+  IDLE_COMPACTION_TEXT,
   OrchestrationV2ConversationMessage,
   OrchestrationV2ProviderThread,
   OrchestrationV2Run,
@@ -746,6 +747,43 @@ it.effect("answers a first look for each listed thread that finished or asked af
             runId: RunId.make("finished-last:run:8"),
           },
         }),
+        ...seed("compacting", 15, 1),
+        {
+          id: EventId.make("compacting:prompt"),
+          type: "message.updated",
+          threadId: ThreadId.make("compacting"),
+          occurredAt: at(15),
+          payload: {
+            id: MessageId.make("compacting:run:1:prompt"),
+            threadId: ThreadId.make("compacting"),
+            runId: RunId.make("compacting:run:1"),
+            nodeId: null,
+            role: "user",
+            text: IDLE_COMPACTION_TEXT,
+            idleCompaction: "beforeCacheExpires",
+            attachments: [],
+            streaming: false,
+            createdBy: "agent",
+            creationSource: "server",
+            createdAt: at(15),
+            updatedAt: at(15),
+          },
+        },
+        {
+          id: EventId.make("compacting:run"),
+          type: "run.created",
+          threadId: ThreadId.make("compacting"),
+          occurredAt: at(15),
+          payload: {
+            ...rolledBackRun,
+            id: RunId.make("compacting:run:1"),
+            threadId: ThreadId.make("compacting"),
+            ordinal: 2,
+            userMessageId: MessageId.make("compacting:run:1:prompt"),
+            status: "running",
+            completedAt: null,
+          },
+        },
         ...seed("finished-before", 4, 1),
         ...seed("running", null, 2),
         ...seed("asking", null, 2),
@@ -815,11 +853,12 @@ it.effect("answers a first look for each listed thread that finished or asked af
     expect(looks.map((look) => look.projection.thread.id)).toEqual([
       "finished-last",
       "finished-fork",
+      "compacting",
       "finished-first",
       "asking",
       "asking-secret",
     ]);
-    expect(looks[3]!.projection.runtimeRequests.map((request) => request.id)).toEqual([
+    expect(looks[4]!.projection.runtimeRequests.map((request) => request.id)).toEqual([
       "asking:question",
     ]);
 

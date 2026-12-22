@@ -2398,7 +2398,7 @@ describe("EnvironmentThreads", () => {
         },
       });
       const [first, second] = [ThreadId.make("thread:first"), ThreadId.make("thread:second")];
-      const answers = [[], [look(second, 9), look(first, 8)], [], null];
+      const answers = [null, [], [], [look(second, 9), look(first, 8)], [], null];
       const harness = yield* makeHarness({
         socketSnapshots: true,
         firstLooks: (updatedAfter) =>
@@ -2417,6 +2417,12 @@ describe("EnvironmentThreads", () => {
 
       // Nothing to cover until a wake has asked once, and never on a server without the route.
       yield* savePage(first);
+      // A wake whose request failed asks for the same finishes again, but not for the next page.
+      yield* threads.saveFirstLooks(environmentId, PREPARED, "2026-06-20T00:03:00.000Z");
+      yield* savePage(first);
+      yield* TestClock.adjust("5 seconds");
+      yield* savePage(first);
+      yield* TestClock.adjust("5 seconds");
       yield* threads.saveFirstLooks(environmentId, PREPARED, "2026-06-20T00:05:00.000Z");
       yield* savePage(second);
       yield* savePage(first);
@@ -2428,6 +2434,10 @@ describe("EnvironmentThreads", () => {
       yield* savePage(first);
       yield* savePage(second);
       expect(order).toEqual([
+        first,
+        "looks after 03",
+        first,
+        "looks after 03",
         first,
         "looks after 05",
         "looks after 05",

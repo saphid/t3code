@@ -14165,6 +14165,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               latest.status = 'cancelled'
               AND json_extract(latest.payload_json, '$.startedAt') IS NULL
             )
+            -- The list shows the reply before an idle compaction, not the compaction.
+            AND NOT ${isSilentShellRun("latest")}
           -- latestExecutedRun: the run that ended last (runRanAfter).
           ORDER BY latest.completed_at IS NULL DESC, latest.completed_at DESC,
             latest.ordinal DESC, latest.run_id DESC

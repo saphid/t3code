@@ -2100,6 +2100,10 @@ const make = Effect.gen(function* () {
       if (looks === null) {
         const now = yield* Clock.currentTimeMillis;
         askAgainAt.set(environmentId, now + FIRST_LOOKS_RETRY_MS);
+        // Without an answer yet, the next request asks from the same time.
+        if (!covered.has(environmentId)) {
+          covered.set(environmentId, { until: updatedAfter, threads: new Set() });
+        }
         return;
       }
       // The newest finish, not the newest update: a finished thread still changes while its look is

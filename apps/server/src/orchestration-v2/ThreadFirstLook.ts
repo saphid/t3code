@@ -108,9 +108,9 @@ export const loadThreadFirstLooks = Effect.fn("ThreadFirstLook.load")(function* 
     if ((yield* Clock.currentTimeMillis) - startedAt > FIRST_LOOKS_BUILD_MS) break;
     // A thread deleted or unreadable since the query costs its own look only.
     const look = yield* buildThreadFirstLook(threadId).pipe(
-      Effect.catch((cause) =>
+      Effect.catch((error) =>
         Effect.logDebug("Left out a thread's first look.").pipe(
-          Effect.annotateLogs({ threadId, cause }),
+          Effect.annotateLogs({ threadId, errorTag: error._tag }),
           Effect.as(null),
         ),
       ),
