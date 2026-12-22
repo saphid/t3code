@@ -9,6 +9,7 @@ import {
   createEnvironmentThreadDetailAtoms,
   createEnvironmentThreadShellAtoms,
   createEnvironmentThreadStateAtoms,
+  createShownThreadStatusAtom,
   startIdleThreadPageSaver,
   EMPTY_ENVIRONMENT_THREAD_STATE,
   type EnvironmentThreadState,
@@ -91,6 +92,12 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
   threadFamilyAtom: threadFamilies.familyAtom,
   hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
   threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
+});
+/** The thread's status as its timeline shows it; the shared rule. */
+export const shownThreadStatusAtom = createShownThreadStatusAtom({
+  threadStateAtom: environmentThreads.stateAtom,
+  threadShellAtom: environmentThreadShells.quietThreadShellAtom,
+  rowsConfirmedAtom: environmentShell.rowsConfirmedAtom,
 });
 export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({
   childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,

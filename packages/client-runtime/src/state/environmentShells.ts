@@ -47,7 +47,6 @@ import * as EnvironmentThreads from "./environmentThreads.ts";
 import * as ShellSnapshotLoader from "./shellSnapshotHttp.ts";
 import type { DeferredShellSnapshot } from "./shellPullRequests.ts";
 import {
-  applyShellStreamEvents,
   applyShellStreamEventsWithStatus,
   type ShellStreamEvent,
   mergeShellSnapshotProjects,
@@ -78,11 +77,21 @@ export interface EnvironmentShellState {
   };
   /** Sequences of the thread removals applied since the latest authoritative snapshot. */
   readonly removedAt: ReadonlyMap<ThreadId, number>;
+  /**
+   * The connection now opening said over HTTP that the rows hold everything up to this sequence,
+   * which is ahead of their cursor. No socket follows them yet, so this never makes the shell
+   * live. Unset once it is live.
+   */
+  readonly confirmedThrough?: number | undefined;
 }
 
 /** The event sequence an environment's shell has applied through; undefined before its snapshot. */
 export const shellSnapshotSequence = (state: EnvironmentShellState): number | undefined =>
   Option.getOrUndefined(state.snapshot)?.snapshotSequence;
+
+/** The current connection vouched for the rows: its socket follows them, or it said so over HTTP. */
+export const shellRowsConfirmed = (state: EnvironmentShellState): boolean =>
+  state.status === "live" || state.confirmedThrough !== undefined;
 
 export interface ShellCommandDispatch {
   readonly session: RpcSession;
@@ -533,7 +542,12 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
           Option.isSome(current.snapshot) &&
           current.commandHistory?.synchronizedSession === active.session
         ) {
-          return Option.some({ ...current, status: "live", error: Option.none() });
+          return Option.some({
+            ...current,
+            status: "live",
+            error: Option.none(),
+            confirmedThrough: undefined,
+          });
         }
         return synchronizing(current);
       });
@@ -751,7 +765,16 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
         Option.some({ snapshot: next.snapshot.value, origin: nextOrigin }),
       );
     }
-    yield* SubscriptionRef.set(state, next);
+    const confirmedThrough = next.confirmedThrough;
+    const unconfirmed =
+      confirmedThrough !== undefined &&
+      (next.status === "live" ||
+        // A snapshot from before that answer replaced the rows it was about.
+        (receivedAuthoritativeSnapshot && (shellSnapshotSequence(next) ?? 0) < confirmedThrough));
+    yield* SubscriptionRef.set(
+      state,
+      unconfirmed ? { ...next, confirmedThrough: undefined } : next,
+    );
     if (next.snapshot !== initial.snapshot && Option.isSome(next.snapshot)) {
       yield* Queue.offer(persistence, next.snapshot.value);
     }
@@ -1046,10 +1069,10 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
       omitIdleSubagents: identity.omitIdleSubagents,
       omitOlderSettled: identity.omitOlderSettled,
     });
+    if (changes === null) return;
     const deltas = changes.filter(
       (item): item is ShellStreamEvent => "sequence" in item && item.kind !== "cursor",
     );
-    if (deltas.length === 0) return;
     yield* snapshotWriteLock.withPermit(
       Effect.gen(function* () {
         const current = yield* SubscriptionRef.get(state);
@@ -1064,11 +1087,21 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
         }
         // The cursor stays. The socket sends each row once, possibly newer than the one here, and
         // a cursor past that row's sequence would skip it for good.
-        const snapshot = {
-          ...applyShellStreamEvents(current.snapshot.value, deltas),
-          snapshotSequence: after,
-        };
-        yield* SubscriptionRef.set(state, { ...current, snapshot: Option.some(snapshot) });
+        const applied = applyShellStreamEventsWithStatus(current.snapshot.value, deltas);
+        // Rows that could not take every change are not known to be current.
+        const complete =
+          !applied.missingPatchTarget && changes.every((change) => "sequence" in change);
+        const confirmedThrough = changes.reduce(
+          (newest, change) => ("sequence" in change ? Math.max(newest, change.sequence) : newest),
+          after,
+        );
+        yield* SubscriptionRef.set(state, {
+          ...current,
+          ...(deltas.length === 0
+            ? {}
+            : { snapshot: Option.some({ ...applied.snapshot, snapshotSequence: after }) }),
+          ...(complete ? { confirmedThrough } : {}),
+        });
       }),
     );
   });
@@ -1088,13 +1121,24 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
     }
     yield* threads.value.saveFirstLooks(environmentId, prepared, updatedAfter.value, changes);
   });
+  const forgetConfirmation = snapshotWriteLock.withPermit(
+    SubscriptionRef.updateSome(state, (current) =>
+      current.confirmedThrough === undefined
+        ? Option.none()
+        : Option.some({ ...current, confirmedThrough: undefined }),
+    ),
+  );
   yield* SubscriptionRef.changes(supervisor.prepared).pipe(
     Stream.changesWith(
       (left, right) =>
         Option.isSome(left) && Option.isSome(right) && sameConnection(left.value, right.value),
     ),
     Stream.switchMap((prepared) =>
-      Option.isSome(prepared) ? Stream.fromEffectDrain(loadEarly(prepared.value)) : Stream.empty,
+      Stream.fromEffectDrain(
+        forgetConfirmation.pipe(
+          Effect.andThen(Option.isSome(prepared) ? loadEarly(prepared.value) : Effect.void),
+        ),
+      ),
     ),
     Stream.runDrain,
     Effect.forkScoped,

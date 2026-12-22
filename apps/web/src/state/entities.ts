@@ -49,7 +49,12 @@ import {
   allEnvironmentProjectSnapshotsReadyAtom,
   allEnvironmentShellsBootstrappedAtom,
 } from "./shell";
-import { environmentThreadDetails, environmentThreadShells, threadFamilies } from "./threads";
+import {
+  environmentThreadDetails,
+  environmentThreadShells,
+  shownThreadStatusAtom,
+  threadFamilies,
+} from "./threads";
 import { waitForAtomValue } from "./waitForAtomValue";
 import { translatableError } from "@t3tools/client-runtime/errors";
 import {
@@ -342,6 +347,11 @@ export function useThreadStatus(ref: ScopedThreadRef | null): EnvironmentThreadS
   return useAtomValue(
     ref === null ? EMPTY_THREAD_STATUS_ATOM : environmentThreadDetails.statusAtom(ref),
   );
+}
+
+/** `useThreadStatus` for what the user sees: see `shownThreadStatus`. */
+export function useShownThreadStatus(ref: ScopedThreadRef | null): EnvironmentThreadStatus {
+  return useAtomValue(ref === null ? EMPTY_THREAD_STATUS_ATOM : shownThreadStatusAtom(ref));
 }
 
 export function useThreadError(ref: ScopedThreadRef | null): ThreadSyncError | null {

@@ -16,6 +16,7 @@ import {
   createEnvironmentThreadStateAtoms,
   startIdleThreadPageSaver,
   createOlderSettledThreadAtoms,
+  createShownThreadStatusAtom,
   createThreadEnvironmentAtoms,
   createThreadFamilyAtoms,
   resolveListedAncestorThreadRef,
@@ -181,7 +182,13 @@ export const staleThreadRowEnvironmentIdsAtom = steadyShells.staleRowEnvironment
 /** The same, for hosts checking in rather than retrying: the header's syncing status. */
 export const syncingThreadsEnvironmentIdsAtom = steadyShells.syncingEnvironmentIdsAtom;
 /** The environment's socket has not answered since the app came back. */
-export const unconfirmedEnvironmentAtom = steadyShells.unconfirmedAtom;
+/** The thread's status as its screen shows it; the shared rule. */
+export const shownThreadStatusAtom = createShownThreadStatusAtom({
+  threadStateAtom,
+  threadShellAtom: environmentThreadShells.quietThreadShellAtom,
+  rowsConfirmedAtom: environmentShell.rowsConfirmedAtom,
+  unconfirmedAtom: steadyShells.unconfirmedAtom,
+});
 /** The environments `steadyShellsHoldingAtom` holds rows for. */
 export const steadyShellsHoldingEnvironmentIdsAtom = steadyShells.holdingEnvironmentIdsAtom;
 

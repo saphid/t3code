@@ -136,6 +136,7 @@ interface ShellStateExpectation {
   readonly status?: EnvironmentShellState["status"];
   readonly notStatus?: EnvironmentShellState["status"];
   readonly sequence?: number;
+  readonly confirmedThrough?: number;
   readonly projectTitle?: string;
   readonly threadTitle?: string;
   readonly threadStatus?: OrchestrationV2ThreadShell["status"];
@@ -330,6 +331,12 @@ const assertShellState = Effect.fn("ShellStory.assertShellState")(function* (
           if (
             options.sequence !== undefined &&
             !Option.exists(s.snapshot, (snap) => snap.snapshotSequence === options.sequence)
+          ) {
+            return false;
+          }
+          if (
+            options.confirmedThrough !== undefined &&
+            s.confirmedThrough !== options.confirmedThrough
           ) {
             return false;
           }
