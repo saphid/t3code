@@ -1,2 +1,2 @@
-export const label = "one";
+export const label = "two";
 export const fixed = true;
