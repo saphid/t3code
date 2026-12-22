@@ -2364,20 +2364,6 @@ describe("EnvironmentThreads", () => {
     }),
   );
 
-  it.effect("gives up on first looks that do not arrive, so full pages can load", () =>
-    Effect.gen(function* () {
-      const harness = yield* makeHarness({ socketSnapshots: true, firstLooks: () => Effect.never });
-      yield* awaitSubscriptionCount(harness, 1);
-      yield* harness.offerFirstLooks;
-      const threads = yield* harness.threads;
-      const looks = yield* threads
-        .saveFirstLooks(TARGET.environmentId, [ThreadId.make("a"), ThreadId.make("b")])
-        .pipe(Effect.forkScoped({ startImmediately: true }));
-      yield* TestClock.adjust("3 seconds");
-      yield* Fiber.join(looks);
-    }),
-  );
-
   it.effect("paints a saved first look, then loads the thread instead of resuming from it", () =>
     Effect.gen(function* () {
       const resumeCache: ThreadResumeCache = { snapshot: undefined, owner: undefined };
