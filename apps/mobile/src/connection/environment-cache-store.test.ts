@@ -269,7 +269,6 @@ function makeDatabase() {
         removed.push(id);
         values.delete(id);
       }),
-    listCacheKeys: () => Effect.succeed([]),
     clearCacheKind: (environmentId, kind) =>
       Effect.sync(() => {
         for (const key of values.keys()) {
