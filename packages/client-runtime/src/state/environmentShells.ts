@@ -1034,8 +1034,7 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
     // the session this connection replaces.
     if (
       identity === null ||
-      // Trial only: its server ships both routes. An older one answers this with its web page.
-      prepared.descriptor?.capabilities.threadFirstLooks !== true ||
+      prepared.descriptor?.capabilities.shellChanges !== true ||
       Option.isSome(yield* SubscriptionRef.get(supervisor.session)) ||
       Option.isNone(held.snapshot) ||
       !canResumeFrom(heldOrigin, identity, yield* Clock.currentTimeMillis)
