@@ -6,6 +6,7 @@ import {
   ServerConfig,
   ThreadId,
   WS_METHODS,
+  type ExecutionEnvironmentCapabilities,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2ShellStreamItem as OrchestrationV2ShellStreamItemType,
   type OrchestrationV2ThreadShell,
@@ -458,8 +459,12 @@ export const Shell = {
       shellThreadFamilies: true,
       shellOlderSettled: true,
     },
+    capabilities?: Partial<ExecutionEnvironmentCapabilities>,
   ): HostRef {
-    return Shell.box(id, { capabilities: FAMILY_CAPABILITIES, serverConfig });
+    return Shell.box(id, {
+      capabilities: { ...FAMILY_CAPABILITIES, ...capabilities },
+      serverConfig,
+    });
   },
 
   seedCache(
@@ -467,10 +472,12 @@ export const Shell = {
     box: HostRef,
     snapshotSequence: number,
     origin?: Persistence.ShellCacheOrigin,
+    eventLogId?: string,
   ) {
     storage.shellCache.set(box.environmentId, {
       ...v2ShellSnapshot,
       snapshotSequence,
+      ...(eventLogId === undefined ? {} : { eventLogId }),
       ...(origin === undefined ? {} : { origin }),
     });
   },

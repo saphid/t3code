@@ -1228,13 +1228,13 @@ function holdSnapshot(state: ShellChainState, snapshot: OrchestrationV2ShellSnap
 
 /**
  * Clients commit a cursor per delta, so a live child goes out only after its walk's rows, else a
- * snapshot (which holds every live chain) replaces it. Runs after the live buffer, which can move a
- * parent after its child. A resumed stream knows only rows it sent, and trusts the root unless
+ * snapshot (null: the client loads its own) replaces it. Runs after the live buffer, which can move
+ * a parent after its child. A resumed stream knows only rows it sent, and trusts the root unless
  * `mayOmitRoot` says the client's snapshot can have left it out; it asks once per root.
  */
 export const guardShellChains =
   <E2, R2, E3, R3>(
-    loadSnapshot: Effect.Effect<OrchestrationV2ShellSnapshot, E2, R2>,
+    loadSnapshot: Effect.Effect<OrchestrationV2ShellSnapshot | null, E2, R2>,
     mayOmitRoot: (rootThreadId: ThreadId) => Effect.Effect<boolean, E3, R3>,
   ) =>
   <E, R>(stream: Stream.Stream<OrchestrationV2ShellStreamItem, E, R>) =>
@@ -1278,6 +1278,10 @@ export const guardShellChains =
                   }
                   if (missing !== undefined && !state.absent.has(missing)) {
                     const snapshot = yield* loadSnapshot;
+                    if (snapshot === null) {
+                      sent.push({ kind: "snapshot-required" });
+                      return [state, sent] as const;
+                    }
                     holdSnapshot(state, snapshot);
                     sent.push({ kind: "snapshot", snapshot });
                     if (item.sequence <= state.coveredThrough) continue;
