@@ -228,7 +228,10 @@ export function AttachmentFilePreview(props: {
   const [saving, setSaving] = useState(false);
   const [attaching, setAttaching] = useState(false);
   const [localUrl, setLocalUrl] = useState<{ file: Blob; url: string } | null>(null);
-  /** `repeats` counts the reconnects that gave the same URL again, as an HTML attachment's can. */
+  /**
+   * `repeats` counts the new tries of an HTML page whose URL stayed the same across a reconnect. A
+   * page that has fired its load event gets none: that would lose the reader's place and input.
+   */
   const [remote, setRemote] = useState<{ readonly url: string | null; readonly repeats: number }>({
     url: null,
     repeats: 0,
@@ -246,6 +249,7 @@ export function AttachmentFilePreview(props: {
   const openRequest = useRef<string | null>(null);
   /** The URL whose bytes a viewer that downloads for itself has read. */
   const loadedViewerUrl = useRef<string | null>(null);
+  const loadedPageSrc = useRef<string | null>(null);
   /** A large text's download is tried once more by itself, as `downloadWithRetry` does for others. */
   const retriedDownload = useRef(false);
   const reauthorize = useEffectEvent(() => refresh());
@@ -364,10 +368,13 @@ export function AttachmentFilePreview(props: {
         authorizedAt.current = Date.now();
         openRequest.current = request;
         setError(null);
-        setRemote((current) => ({
-          url: next,
-          repeats: current.url === next ? current.repeats + 1 : 0,
-        }));
+        const loadedPage = loadedPageSrc.current;
+        setRemote((current) => {
+          if (current.url !== next) return { url: next, repeats: 0 };
+          return loadedPage === pageAttemptUrl(next, current.repeats)
+            ? current
+            : { url: next, repeats: current.repeats + 1 };
+        });
         if (isOpen) setReconnects((value) => value + 1);
       })
       .catch((cause: unknown) => {
@@ -533,6 +540,9 @@ export function AttachmentFilePreview(props: {
       documentId={kind === "html" ? props.name : undefined}
       reconnects={reconnects}
       onComplete={handleViewerLoad}
+      onPageLoad={(src) => {
+        loadedPageSrc.current = src;
+      }}
       // Each mount signs or creates a new URL, so the URL cannot identify the file across visits.
       // A draft keeps its Blob key after upload, so finishing the upload does not reload the PDF.
       documentKey={
