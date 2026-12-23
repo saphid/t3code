@@ -636,26 +636,55 @@ it.effect("leaves older settled threads out of the HTTP shell only when asked", 
       events: [subagent("middle", thread.id), subagent("leaf", ThreadId.make("middle"))],
     });
     const beforeWake = (yield* shell("")).snapshotSequence;
+    const wake = (name: string) =>
+      eventSink.write({
+        events: [
+          {
+            id: EventId.make(`wake-${name}`),
+            type: "run.created",
+            threadId: ThreadId.make(name),
+            occurredAt: now,
+            payload: {
+              ...rolledBackRun,
+              id: RunId.make(`run:${name}`),
+              threadId: ThreadId.make(name),
+              status: "running",
+              completedAt: null,
+            },
+          },
+        ],
+      });
+    yield* wake("leaf");
+    expect(yield* shell(`/changes?omitIdleSubagents=1&after=${beforeWake}`)).toEqual({
+      changes: null,
+    });
+
+    // The same below an idle workflow step, which is its own root and which the list left out.
+    const step = subagent("step", thread.id);
+    const stepLineage = {
+      rootThreadId: step.threadId,
+      parentThreadId: null,
+      relationshipToParent: null,
+      workflowStep: true,
+    };
+    const stepAgent = subagent("step-agent", step.threadId);
     yield* eventSink.write({
       events: [
+        { ...step, payload: { ...step.payload, lineage: stepLineage } },
         {
-          id: EventId.make("wake-leaf"),
-          type: "run.created",
-          threadId: ThreadId.make("leaf"),
-          occurredAt: now,
+          ...stepAgent,
           payload: {
-            ...rolledBackRun,
-            id: RunId.make("run:leaf"),
-            threadId: ThreadId.make("leaf"),
-            status: "running",
-            completedAt: null,
+            ...stepAgent.payload,
+            lineage: { ...stepAgent.payload.lineage, rootThreadId: step.threadId },
           },
         },
       ],
     });
-    expect(yield* shell(`/changes?omitIdleSubagents=1&after=${beforeWake}`)).toEqual({
-      changes: null,
-    });
+    const beforeStepWake = (yield* shell("")).snapshotSequence;
+    yield* wake("step-agent");
+    expect(
+      yield* shell(`/changes?omitIdleSubagents=1&omitIdleWorkflowSteps=1&after=${beforeStepWake}`),
+    ).toEqual({ changes: null });
   }),
 );
 
