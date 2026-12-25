@@ -910,6 +910,62 @@ describe("Spec: Environment Shell Synchronization", () => {
     );
   });
 
+  it.effect("keeps a row that early changes brought while a renewal was loading", () => {
+    const relay = Shell.familyBox("env-renewal-early-changes", undefined, { shellChanges: true });
+    return Story.make({
+      name: "shell-renewal-early-changes",
+      initialCloudAccount: { accountId: "account-1" },
+      hosts: [relay],
+      seedStorage: seedHeldRows(relay),
+    })(
+      Shell.setClock(NOW),
+      Shell.open(relay, {
+        transport: "relay",
+        http: {
+          kind: "custom",
+          gate: true,
+          snapshot: {
+            ...v2ShellSnapshot,
+            snapshotSequence: 12,
+            threads: [
+              shellRow("changing", { title: "changing, as loaded" }),
+              shellRow("drifted", { title: "repaired" }),
+            ],
+          },
+        },
+      }),
+      Shell.acceptSub(relay, { match: { afterSequence: CACHED_SEQUENCE } }),
+      Shell.push(relay, Shell.synced()),
+      Shell.expectLive(relay, { sequence: CACHED_SEQUENCE }),
+      Story.settle(),
+      Story.advance("10 seconds"),
+      Shell.awaitHttpStarted(relay),
+      answerShellChanges(relay, [
+        {
+          kind: "thread.updated",
+          sequence: 13,
+          location: "active",
+          thread: shellRow("changing", { title: "changed meanwhile" }),
+        },
+      ]),
+
+      Story.Host.setProbeBehavior(relay, { mode: "ok", delay: "30 seconds" }),
+      Story.Connection.setEndpoint(relay, { socketOpenDelay: "1 second" }),
+      Story.Network.wakeup("application-active-probe"),
+      Story.advance("200 millis"),
+      Story.settle(),
+      Shell.expectState(relay, "shows the early row", (current) => {
+        expect(titles(current.snapshot)).toContain("changed meanwhile");
+      }),
+      Shell.releaseHttp(relay),
+      Story.settle(),
+      Shell.expectState(relay, "is repaired, and keeps the newer row", (current) => {
+        expect(titles(current.snapshot)).toContain("repaired");
+        expect(titles(current.snapshot)).toContain("changed meanwhile");
+      }),
+    );
+  });
+
   it.effect("ignores early changes that answer after the socket caught up", () => {
     const relay = Shell.familyBox("env-late-changes", undefined, { shellChanges: true });
     const release = Deferred.makeUnsafe<void>();

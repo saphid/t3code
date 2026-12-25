@@ -1266,6 +1266,9 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
         const removals = deltas.flatMap((item) =>
           item.kind === "thread.removed" ? [[item.threadId, item.sequence] as const] : [],
         );
+        for (const delta of deltas) {
+          if (delta.kind !== "cursor") changedDuringRenewal?.add(shellDeltaId(delta));
+        }
         yield* SubscriptionRef.set(state, {
           ...current,
           // The cursor stays. The socket sends each row once, possibly newer than the one here, and
