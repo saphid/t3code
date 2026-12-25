@@ -167,7 +167,7 @@ export class ShellSnapshotLoader extends Context.Service<
   {
     readonly load: (
       prepared: PreparedConnection,
-      options?: ShellSnapshotOptions,
+      options?: ShellSnapshotOptions & { readonly timeoutMs?: number },
     ) => Effect.Effect<Option.Option<ShellHttpAnswer>>;
     /** What changed after a cursor; none when the host cannot say without the whole list. */
     readonly loadChanges: (
