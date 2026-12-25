@@ -543,7 +543,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   unsettledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   snoozedUntil: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   snoozedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
-  /** Set while a snooze also ends when its open pull requests update; snoozedUntil is then its cap. */
+  /** The latest snooze also ends when its open pull requests update; snoozedUntil is then its cap. */
   snoozeUntilPullRequest: Schema.optional(Schema.Boolean),
   lastSnoozeWakeAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecovery)),

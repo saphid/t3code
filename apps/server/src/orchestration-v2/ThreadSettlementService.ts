@@ -161,7 +161,11 @@ export function threadHasQueuedTurnStart(
 function pullRequestSettles(
   thread: Pick<
     ProjectionStore.ProjectionSettlementCandidate,
-    "createdAt" | "latestResumingMessageAt"
+    | "createdAt"
+    | "latestResumingMessageAt"
+    | "snoozedUntil"
+    | "lastSnoozeWakeAt"
+    | "snoozeUntilPullRequest"
   >,
   pullRequest: SettlementPullRequest,
   autoSettleOnMerge: boolean,
@@ -178,6 +182,16 @@ function pullRequestSettles(
   if (userAnchorMs === null) return false;
   const pullRequestAtMs = Date.parse(terminalAt);
   if (Number.isNaN(pullRequestAtMs)) return false;
+  // Closing without a merge is news to someone snoozing until the PR updates, so it stays in view.
+  const wokeAtMs = latestMillis([toMillis(thread.snoozedUntil), toMillis(thread.lastSnoozeWakeAt)]);
+  if (
+    pullRequest.state === "closed" &&
+    thread.snoozeUntilPullRequest === true &&
+    wokeAtMs !== null &&
+    wokeAtMs >= pullRequestAtMs
+  ) {
+    return false;
+  }
   return pullRequestAtMs >= userAnchorMs;
 }
 

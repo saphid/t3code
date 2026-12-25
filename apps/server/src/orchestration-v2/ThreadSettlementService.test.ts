@@ -62,7 +62,10 @@ function at(offsetMs: number): DateTime.Utc {
 }
 
 type SettlementShell = OrchestrationV2ThreadShell &
-  Pick<ProjectionStore.ProjectionSettlementCandidate, "latestResumingMessageAt">;
+  Pick<
+    ProjectionStore.ProjectionSettlementCandidate,
+    "latestResumingMessageAt" | "lastSnoozeWakeAt"
+  >;
 
 function shell(overrides: Partial<SettlementShell> = {}): SettlementShell {
   return {
@@ -397,6 +400,30 @@ describe("resolveAutoSettlementAt", () => {
         autoSettleOnMerge: false,
       }),
     ).toEqual(shell().createdAt);
+  });
+
+  it("keeps a thread in view when its PR snooze ended on a close without a merge", () => {
+    const settle = (state: "closed" | "merged", thread: Partial<SettlementShell>) =>
+      ThreadSettlementService.resolveAutoSettlementAt({
+        thread: shell({ snoozeUntilPullRequest: true, ...thread }),
+        pullRequest: {
+          state,
+          closedAt: DateTime.formatIso(at(-60_000)),
+          mergedAt: state === "merged" ? DateTime.formatIso(at(-60_000)) : null,
+        },
+        nowMs: NOW_MS,
+        autoSettleAfterDays: 1,
+        autoSettleOnMerge: true,
+      });
+    expect(settle("closed", { snoozedUntil: at(-30_000) })).toBeNull();
+    expect(settle("closed", { lastSnoozeWakeAt: at(-30_000) })).toBeNull();
+    expect(settle("merged", { snoozedUntil: at(-30_000) })).not.toBeNull();
+    // Woken before the close: the thread was already back in view, so the usual rule applies.
+    expect(settle("closed", { snoozedUntil: at(-90_000) })).not.toBeNull();
+    expect(
+      settle("closed", { snoozedUntil: at(-30_000), snoozeUntilPullRequest: false }),
+    ).not.toBeNull();
+    expect(settle("closed", { snoozedUntil: at(-2 * DAY_MS) })).not.toBeNull();
   });
 
   it("settles on merge after automatic agent wakes, but not after the thread is resumed", () => {

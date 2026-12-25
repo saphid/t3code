@@ -27,7 +27,8 @@ function pullRequestUpdated(
 
 /**
  * Ends a pull request snooze now, as its timer would, when a sync brings a review verdict, a
- * merge conflict or finished checks, or leaves no pull request open.
+ * merge conflict or finished checks, or leaves no pull request open. The thread keeps
+ * snoozeUntilPullRequest, which tells auto-settle that a close ended the snooze.
  */
 export function wakePullRequestSnooze<
   Thread extends Pick<OrchestrationV2AppThread, "snoozedUntil" | "snoozeUntilPullRequest">,
@@ -51,5 +52,5 @@ export function wakePullRequestSnooze<
         pullRequestUpdated(previous.snapshot, link.snapshot, link.watch !== undefined)
       );
     });
-  return wake ? { ...thread, snoozedUntil: now, snoozeUntilPullRequest: false } : thread;
+  return wake ? { ...thread, snoozedUntil: now } : thread;
 }

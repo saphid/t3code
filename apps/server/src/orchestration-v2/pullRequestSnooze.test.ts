@@ -111,7 +111,7 @@ describe("wakePullRequestSnooze", () => {
       [],
       NOW,
     );
-    assert.deepEqual(woken, { snoozedUntil: NOW, snoozeUntilPullRequest: false });
+    assert.deepEqual(woken, { snoozedUntil: NOW, snoozeUntilPullRequest: true });
     const timed = { snoozedUntil: CAP, snoozeUntilPullRequest: false };
     assert.strictEqual(wakePullRequestSnooze([pending], timed, [], NOW), timed);
   });

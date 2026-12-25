@@ -13706,7 +13706,6 @@ it.layer(Layer.fresh(layerSharedApplicationDataPlaneTest))("PR link events", (it
       assert.equal(row?.event_type, "thread.pull-request-synced");
       const woken = yield* orchestrator.getThreadShell(threadId);
       assert.deepEqual(woken?.snoozedUntil, yield* DateTime.now);
-      assert.isUndefined(woken?.snoozeUntilPullRequest);
     }),
   );
 
