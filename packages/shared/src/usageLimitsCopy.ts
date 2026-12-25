@@ -1,9 +1,12 @@
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {
   ProviderConsumeResetCreditInput,
   ServerProviderResetCredits,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { mSource, msg, plural, part, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -11,6 +14,7 @@ import {
   collectExternalUsageLinks as collectExternalUsageLinksWith,
   collectLimitNotices as collectLimitNoticesWith,
   cursorUsageWindowDetails as cursorUsageWindowDetailsBase,
+  exhaustedUsageWindow,
   type LimitPool,
   type LimitPresentations,
   limitsNotice as limitsNoticeWith,
@@ -189,4 +193,47 @@ export function formatResetsIn(
   }
   if (style === "refill") return resolve(msg`↻ ${{ duration }}`);
   return resolve(msg`resets in ${{ duration }}`);
+}
+
+/**
+ * What to ask before a thread starts on models that are out of usage, or null to start at once.
+ * @public
+ */
+export function usageLimitedStartPrompt(
+  selections: ReadonlyArray<ModelSelection>,
+  providers: ReadonlyArray<ServerProvider>,
+  now: number,
+  resolve: M = mSource,
+) {
+  const limited = selections.flatMap(({ instanceId, model }) => {
+    const provider = providers.find((entry) => entry.instanceId === instanceId);
+    // A failed read keeps its last bars, which say nothing about usage now.
+    if (!provider || provider.usageLimits?.unavailable) return [];
+    let window = exhaustedUsageWindow(provider, now, model);
+    if (!window) return [];
+    // A spent weekly limit outlasts a spent session, so name the last reset.
+    for (let next: typeof window | undefined = window; next;) {
+      window = next;
+      const reset = Date.parse(window.resetsAt ?? "");
+      next = Number.isFinite(reset) ? exhaustedUsageWindow(provider, reset, model) : undefined;
+    }
+    const modelName = provider.models.find(
+      ({ slug, aliases }) => slug === model || aliases?.includes(model),
+    )?.name;
+    const providerName =
+      provider.displayName ?? PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver;
+    return [
+      [modelName ?? model, providerName, formatResetsIn(window, now, resolve)]
+        .filter(Boolean)
+        .join(" · "),
+    ];
+  });
+  if (limited.length === 0) return null;
+  const note = resolve(msg("Usage data can be out of date, so you can still start the thread."));
+  return {
+    title: resolve(msg("Out of usage. Start anyway?")),
+    message: `${limited.join("\n")}\n\n${note}`,
+    startAnyway: resolve(msg("Start anyway")),
+    chooseModel: resolve(msg("Choose another model")),
+  };
 }

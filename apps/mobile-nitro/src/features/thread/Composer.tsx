@@ -615,6 +615,8 @@ export const Composer = memo(function Composer(props: {
     /** The records the text's mention chips name. */
     context: OrchestrationMessageContext | undefined,
   ) => Promise<string | null>;
+  /** Asked before a message leaves the draft; false keeps it there. */
+  readonly confirmSend?: () => Promise<boolean>;
   readonly placeholder?: string;
   /** True when the thread's workspace folder is missing; blocks sending new messages. */
   readonly workspaceMissing?: boolean;
@@ -1490,6 +1492,11 @@ export const Composer = memo(function Composer(props: {
     setSendInFlight(true);
     let handOffSucceeded = false;
     try {
+      if (props.confirmSend && !draftRunsLocally) {
+        const confirmed = await props.confirmSend();
+        // A share can land in the draft while the question is open.
+        if (!confirmed || draftRef.current !== typed || !attachmentsCurrent()) return;
+      }
       handOffSucceeded =
         (await performSend(followUp, sending, typed, text, records, sendingReviewCommentIds)) ===
         true;

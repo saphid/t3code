@@ -53,6 +53,7 @@ import {
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { threadContextsOutsideEnvironment } from "@t3tools/shared/composerContextReferences";
+import { usageLimitedStartPrompt } from "@t3tools/shared/usageLimitsCopy";
 
 import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
 
@@ -109,6 +110,7 @@ import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 // so the project and environment pickers move into the composer controls instead.
 const SHORT_DRAFT_VIEWPORT_HEIGHT = 380;
 const HEADING_PROJECT_SLOT = "\uE000";
+const nowMs = () => Date.now();
 
 function NewTaskWorkspaceIcon(props: {
   readonly workspaceMode: "local" | "worktree";
@@ -617,7 +619,9 @@ export function NewTaskDraftScreen(props: {
     locked: isComposerInteractionLocked,
   });
 
-  async function handleStart(): Promise<import("@t3tools/contracts/baseSchemas").MessageId | null> {
+  async function handleStart(
+    startOutOfUsage = false,
+  ): Promise<import("@t3tools/contracts/baseSchemas").MessageId | null> {
     const selectedProject = flow.selectedProject;
     const draftKey = flow.draftKey;
     if (
@@ -707,6 +711,25 @@ export function NewTaskDraftScreen(props: {
       );
       return null;
     }
+    const limited = startOutOfUsage
+      ? null
+      : usageLimitedStartPrompt(
+          [modelSelection],
+          selectedEnvironmentServerConfig?.providers ?? [],
+          nowMs(),
+          m,
+        );
+    if (limited) {
+      void Dialog.confirm({
+        title: limited.title,
+        message: limited.message,
+        cancelText: limited.chooseModel,
+        confirmText: limited.startAnyway,
+        onCancel: () => openContextPicker("NewTaskThreadSettings"),
+        onConfirm: () => void handleStart(true),
+      });
+      return null;
+    }
 
     const message = flow.buildPendingTaskMessage(creationMetadata, {
       currentCheckoutBranch: queuesInsteadOfStarting ? null : flow.currentCheckoutBranchName,
@@ -771,7 +794,11 @@ export function NewTaskDraftScreen(props: {
     navigation.navigate("NewTaskProject", { incomingShareId: props.incomingShareId });
   };
   const openContextPicker = (
-    routeName: "NewTaskBranch" | "NewTaskEnvironment" | "NewTaskRepositories",
+    routeName:
+      | "NewTaskBranch"
+      | "NewTaskEnvironment"
+      | "NewTaskRepositories"
+      | "NewTaskThreadSettings",
   ) => {
     if (isComposerInteractionLocked) {
       return;
@@ -1154,7 +1181,7 @@ export function NewTaskDraftScreen(props: {
         onRemoveDraftImage={flow.removeAttachment}
         onStopThread={() => {}}
         onResumeQueue={null}
-        onSendMessage={handleStart}
+        onSendMessage={() => handleStart()}
         offersSideChat={false}
         onSendCommand={async () => null}
         onReconnectEnvironment={() => onReconnectEnvironment(selectedProject.environmentId)}

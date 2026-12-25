@@ -11,6 +11,7 @@ import { AuthFilesystemReadScope } from "@t3tools/contracts/auth";
 import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { truncate } from "@t3tools/shared/String";
+import { usageLimitedStartPrompt } from "@t3tools/shared/usageLimitsCopy";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, part, select } from "gt-i18n";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -34,6 +35,7 @@ import {
 } from "../../state/composerDrafts.ts";
 import { readEnvironmentReady } from "../../state/threadOutbox.ts";
 import {
+  defaultNewThreadModel,
   type NewChatDraft,
   newChatDraftAtom,
   newChatReadyAtom,
@@ -54,8 +56,9 @@ import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useIOSChromePosture } from "../../ui/chromePosture.ts";
 import { useTheme } from "../../ui/theme.ts";
-import { alert, dismissKeyboard } from "../../ui/uikit.ts";
+import { alert, dismissKeyboard, showAlert } from "../../ui/uikit.ts";
 import { changeRequestTermKind } from "../pull-requests/pullRequestPresentation.ts";
+import { openModelPicker } from "../modelPicker/ModelPicker.tsx";
 import { Composer } from "../thread/Composer.tsx";
 import { useNewChatContext } from "./newChatContext.ts";
 import { ProjectCloneBanner } from "./ProjectCloneBanner.tsx";
@@ -313,6 +316,23 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
     if (environmentId === null) return;
     dismissKeyboard();
     navigation.push("ThreadFiles", { environmentId, threadId: draft.threadId });
+  };
+
+  const confirmSend = async () => {
+    const selection = settings.modelSelection ?? defaultNewThreadModel(context.config, project);
+    const limited = usageLimitedStartPrompt(
+      selection === null ? [] : [selection],
+      context.config?.providers ?? [],
+      Date.now(),
+      m,
+    );
+    if (limited === null) return true;
+    const answer = await showAlert(limited.title, limited.message, [
+      { title: limited.chooseModel, style: "cancel" },
+      { title: limited.startAnyway },
+    ]);
+    if (answer !== 1 && threadRef !== null) openModelPicker(threadRef);
+    return answer === 1;
   };
 
   // Offline, the thread waits in the outbox (listed as Unsent) and its refs stay unread.
@@ -640,6 +660,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
           placeholder={m(msg("Ask anything"))}
           accessory={accessory}
           onFocusChange={setFocused}
+          confirmSend={confirmSend}
           onSend={send}
         />
       )}

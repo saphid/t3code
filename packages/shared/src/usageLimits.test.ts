@@ -21,6 +21,7 @@ import {
   resolveNewThreadModelSelection,
   unshownFailedHubAccounts,
 } from "./usageLimits.ts";
+import { usageLimitedStartPrompt } from "./usageLimitsCopy.ts";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
 
@@ -49,6 +50,44 @@ function provider(overrides: Partial<ServerProvider>): ServerProvider {
     ...overrides,
   };
 }
+
+it("asks before a start only with current evidence that the picked model is spent", () => {
+  const claude = ProviderInstanceId.make("claude");
+  const session = { ...window, usedPercent: 100 };
+  const fable = {
+    id: "seven_day_fable",
+    kind: "weekly",
+    label: "Fable",
+    usedPercent: 100,
+    resetsAt: "2026-09-05T00:00:00.000Z",
+  } as const;
+  const ask = (
+    model: string,
+    windows: NonNullable<ServerProvider["usageLimits"]>["windows"],
+    { at = now, failed = false } = {},
+  ) =>
+    usageLimitedStartPrompt(
+      [{ instanceId: claude, model }],
+      [
+        provider({
+          instanceId: claude,
+          driver: ProviderDriverKind.make("claudeAgent"),
+          usageLimits: {
+            checkedAt: "2026-09-03T11:00:00.000Z",
+            windows,
+            ...(failed ? { unavailable: { reason: "probeFailed" as const } } : {}),
+          },
+        }),
+      ],
+      at,
+    )?.message;
+
+  expect(ask("claude-fable-5-2", [session, fable])).toContain("resets in 1d 12h");
+  expect(ask("claude-opus-5-6", [fable])).toBeUndefined();
+  expect(ask("claude-opus-5-6", [])).toBeUndefined();
+  expect(ask("claude-opus-5-6", [session], { failed: true })).toBeUndefined();
+  expect(ask("claude-opus-5-6", [session], { at: Date.parse(session.resetsAt) })).toBeUndefined();
+});
 
 describe("new thread model fallback", () => {
   const selection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6.1-sol" };
