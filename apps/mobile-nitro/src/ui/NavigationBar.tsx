@@ -1,4 +1,5 @@
 import {
+  type MenuItem as NativeMenuItem,
   type NavigationAction,
   NavigationBarItems,
   type NavigationFilter,
@@ -11,6 +12,7 @@ import { registerView, type SharedViewProps, viewPropsSetters } from "nitro-ui-r
 
 import { useMessages } from "../i18n/messages.ts";
 import { useInspectorPane } from "../navigation/splitView.ts";
+import { flattenMenu, type MenuEntry } from "./ContextMenu.tsx";
 import { useTheme } from "./theme.ts";
 
 interface NativeProps extends SharedViewProps {
@@ -27,7 +29,7 @@ interface NativeProps extends SharedViewProps {
   leadingTitle?: string;
   leadingTitleBrand?: boolean;
   leadingSubtitle?: string;
-  titleMenu?: NavigationFilter[];
+  titleMenu?: NativeMenuItem[];
   railCompose?: boolean;
   materialBackground?: boolean;
   minimization?: string;
@@ -61,6 +63,19 @@ function sameFilter(a: NavigationFilter, b: NavigationFilter): boolean {
   );
 }
 
+function sameTitleItem(a: NativeMenuItem, b: NativeMenuItem): boolean {
+  return (
+    a.id === b.id &&
+    a.title === b.title &&
+    a.subtitle === b.subtitle &&
+    a.systemImage === b.systemImage &&
+    a.parent === b.parent &&
+    a.destructive === b.destructive &&
+    a.disabled === b.disabled &&
+    a.on === b.on
+  );
+}
+
 function sameAction(a: NavigationAction, b: NavigationAction): boolean {
   return a.id === b.id && a.title === b.title && a.systemImage === b.systemImage;
 }
@@ -80,7 +95,7 @@ function sameMenuItem(a: NavigationMenuItem, b: NavigationMenuItem): boolean {
 const lastFilters = new WeakMap<NavigationBarItems, ReadonlyArray<NavigationFilter>>();
 const lastActions = new WeakMap<NavigationBarItems, ReadonlyArray<NavigationAction>>();
 const lastMenuItems = new WeakMap<NavigationBarItems, ReadonlyArray<NavigationMenuItem>>();
-const lastTitleMenu = new WeakMap<NavigationBarItems, ReadonlyArray<NavigationFilter>>();
+const lastTitleMenu = new WeakMap<NavigationBarItems, ReadonlyArray<NativeMenuItem>>();
 
 const NativeNavigationBar = registerView("NavigationBarItems", () => new NavigationBarItems(), {
   ...viewPropsSetters,
@@ -119,7 +134,7 @@ const NativeNavigationBar = registerView("NavigationBarItems", () => new Navigat
   },
   titleMenu: (view, value) => {
     const next = value ?? [];
-    if (sameArray(lastTitleMenu.get(view), next, sameFilter)) return;
+    if (sameArray(lastTitleMenu.get(view), next, sameTitleItem)) return;
     lastTitleMenu.set(view, next);
     view.titleMenu = next;
   },
@@ -197,14 +212,14 @@ export function NavigationBar(props: {
   };
   /**
    * A leading-aligned title, like apps/mobile's tab roots; `brand` draws the wordmark, and a
-   * `menu` makes it a dropdown (one exclusive group).
+   * `menu` makes it a dropdown.
    */
   readonly title?: {
     readonly text: string;
     readonly subtitle?: string;
     readonly brand?: boolean;
     readonly menu?: {
-      readonly items: ReadonlyArray<NavigationFilter>;
+      readonly items: ReadonlyArray<MenuEntry>;
       readonly onSelect: (id: string) => void;
     };
     /**
@@ -440,7 +455,7 @@ export function NavigationBar(props: {
       {...(title === undefined ? {} : { leadingTitle: title.text })}
       {...(title?.subtitle === undefined ? {} : { leadingSubtitle: title.subtitle })}
       leadingTitleBrand={title?.brand ?? false}
-      titleMenu={title?.menu === undefined ? [] : [...title.menu.items]}
+      titleMenu={title?.menu === undefined ? [] : flattenMenu(title.menu.items)}
       railCompose={props.railCompose ?? false}
       materialBackground={props.materialBackground ?? false}
       minimization={nativeMinimization}

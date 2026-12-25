@@ -99,7 +99,7 @@ private constructor(
       }
     }
 
-  override var titleMenu: Array<NavigationFilter> = emptyArray()
+  override var titleMenu: Array<MenuItem> = emptyArray()
     set(value) {
       field = value
       dirty = true
@@ -411,7 +411,7 @@ private constructor(
       }
       setPadding(0, dp(context, 6f), dp(context, 8f), dp(context, 6f))
       setOnClickListener { anchor ->
-        T3Menu.show(anchor, filterMenuSections(titleMenu.toList())) { id ->
+        T3Menu.show(anchor, contextMenuSections(titleMenu.toList())) { id ->
           onTitleMenuSelected?.callAndForget(id)
         }
       }
