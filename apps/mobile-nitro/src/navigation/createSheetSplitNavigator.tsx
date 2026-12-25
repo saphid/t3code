@@ -38,6 +38,8 @@ import {
 import { useRootContext, View } from "nitro-ui-renderer";
 
 import type { TabRoutes } from "../routes.ts";
+import { appAtomRegistry } from "../state/registry.ts";
+import { returningTabAtom } from "../state/returningTab.ts";
 import { useIOSChromePosture } from "../ui/chromePosture.ts";
 import {
   GroupStack,
@@ -244,11 +246,19 @@ function SheetSplitNavigator({
     };
   }, [split, parent]);
 
+  const returningFrame = useRef<number | undefined>(undefined);
+  const endReturn = useCallback(() => {
+    if (returningFrame.current !== undefined) cancelAnimationFrame(returningFrame.current);
+    returningFrame.current = undefined;
+    appAtomRegistry.set(returningTabAtom, null);
+  }, []);
+
   useLayoutEffect(() => {
     const subscription = split.addOnPopListener((count) => {
       const popped = navigation.getState().routes.slice(-count);
       const action = StackActions.pop(count);
       navigation.dispatch({ ...action, target: state.key });
+      endReturn();
       const routes = navigation.getState().routes;
       const kept = popped.some((route) => routes.some((other) => other.key === route.key));
       if (kept) {
@@ -257,8 +267,9 @@ function SheetSplitNavigator({
     });
     return () => {
       subscription.remove();
+      endReturn();
     };
-  }, [split, navigation, state.key]);
+  }, [split, navigation, state.key, endReturn]);
 
   // React hears of a back action only once UIKit has finished it. Reconciling against the routes it
   // leaves as it starts closes an inspector those routes opened together with the pop, and shows the
@@ -269,6 +280,12 @@ function SheetSplitNavigator({
       const routes = navigation.getState().routes;
       const remaining = routes.slice(0, -count);
       setPopTargetKey(remaining.at(-1)?.key ?? null);
+      if (tabName !== undefined && remaining.length === 1) {
+        // A frame later: rebuilding the list before the first frame of the slide would delay it.
+        returningFrame.current = requestAnimationFrame(() =>
+          appAtomRegistry.set(returningTabAtom, tabName),
+        );
+      }
       const configs = inspectorStore.getSnapshot();
       if (routes.slice(-count).some((route) => configs.get(route.key)?.revealKey !== undefined)) {
         // Set during the callback: UIKit only slides the column along with a back action that hasn't started yet.
@@ -287,7 +304,7 @@ function SheetSplitNavigator({
     return () => {
       subscription.remove();
     };
-  }, [split, navigation, inspectorStore]);
+  }, [split, navigation, inspectorStore, tabName]);
 
   useLayoutEffect(() => {
     if (onDisplayModeChange === undefined) return;

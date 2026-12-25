@@ -103,6 +103,7 @@ import {
 
 import { useMessages } from "../../i18n/messages.ts";
 import { useIsFocused } from "../../lib/screenState.ts";
+import { returningTabAtom } from "../../state/returningTab.ts";
 import {
   useAtomValueWhileVisible,
   useSyncExternalStoreWhileVisible,
@@ -634,6 +635,8 @@ function ChatsContent() {
   // Chats stays mounted under a thread and behind other tabs. What changes often is read only
   // while it is focused, which is also when its keyboard commands are registered.
   const focused = useIsFocused();
+  // Rows catch up while the thread above slides away, not after it has.
+  const shown = useAtomValue(returningTabAtom, (tab) => tab === "Chats") || focused;
   const theme = useTheme();
   const m = useMessages();
   const horizontalInsets = useSafeArea("left", "right");
@@ -664,23 +667,23 @@ function ChatsContent() {
     searching
       ? environmentThreadShells.liveNavigationThreadShellsAtom
       : steadyNavigationThreadShellsAtom,
-    focused,
+    shown,
   );
-  const launching = useAtomValueWhileVisible(launchingChatsAtom, focused);
+  const launching = useAtomValueWhileVisible(launchingChatsAtom, shown);
   const threads = useMemo(() => withLaunchingThreads(shells, launching), [shells, launching]);
   const activeDraftKey = useAtomValue(newChatDraftAtom, (draft) =>
     inSidebar && selectedSplitDetail?.name === "NewChat" && draft !== null
       ? `${draft.environmentId}:${draft.threadId}`
       : undefined,
   );
-  const allPendingTasks = useAtomValueWhileVisible(pendingTasksAtom(activeDraftKey), focused);
+  const allPendingTasks = useAtomValueWhileVisible(pendingTasksAtom(activeDraftKey), shown);
   const pendingOrder = useAtomValue(pendingThreadOrderAtom);
-  const projects = useAtomValueWhileVisible(environmentProjects.projectsAtom, focused);
+  const projects = useAtomValueWhileVisible(environmentProjects.projectsAtom, shown);
   const workspaceState = useAtomValue(workspaceStateAtom);
-  const environments = useAtomValueWhileVisible(workspaceConnections.environmentsAtom, focused);
-  const listEnvironments = useAtomValueWhileVisible(threadListEnvironmentsAtom, focused);
-  const operateScopes = useAtomValueWhileVisible(environmentOperateScopesAtom, focused);
-  const preferences = useAtomValueWhileVisible(preferencesAtom, focused);
+  const environments = useAtomValueWhileVisible(workspaceConnections.environmentsAtom, shown);
+  const listEnvironments = useAtomValueWhileVisible(threadListEnvironmentsAtom, shown);
+  const operateScopes = useAtomValueWhileVisible(environmentOperateScopesAtom, shown);
+  const preferences = useAtomValueWhileVisible(preferencesAtom, shown);
   const connectionStatus = useConnectionStatus();
   const changeQuery = useCallback((text: string) => {
     setActiveThreadSearch(text);
@@ -836,7 +839,7 @@ function ChatsContent() {
     setSettledVisibleCount(THREAD_LIST_SETTLED_INITIAL_COUNT);
   }
 
-  const now = useThreadListNow(threads, focused);
+  const now = useThreadListNow(threads, shown);
   const layoutTime = threadListLayoutTime({ threads, now, searchQuery: query });
   const workingShelfEnabled = preferences.workingShelfEnabled;
   const boringSidebarEnabled = preferences.boringSidebarEnabled;
@@ -871,7 +874,7 @@ function ChatsContent() {
   const inboxVersion = useSyncExternalStoreWhileVisible(
     threadListInboxReturns.subscribe,
     threadListInboxReturns.getSnapshot,
-    focused,
+    shown,
   );
   const inboxTracked = tracksInboxReturns(preferences);
   const inbox = useMemo(
@@ -1228,7 +1231,7 @@ function ChatsContent() {
       ),
     [preferences.threadRowLayout],
   );
-  const syncingEnvironmentIds = useAtomValueWhileVisible(staleThreadRowEnvironmentIdsAtom, focused);
+  const syncingEnvironmentIds = useAtomValueWhileVisible(staleThreadRowEnvironmentIdsAtom, shown);
   const contextFor = useCallback(
     (item: ThreadListThreadRow): ThreadRowContext => {
       const { thread, pinned } = item.item;
@@ -1457,7 +1460,7 @@ function ChatsContent() {
   // hands rows known at mount to the list in the commit that mounts it; the list applies them in
   // a microtask, so they draw in the same frame instead of a scheduler turn later.
   useLayoutEffect(() => {
-    if (!focused || !hasAnyThreads) return;
+    if (!shown || !hasAnyThreads) return;
     // Android keeps Environment/Project filters in the header's funnel menu like apps/mobile.
     const shownChips = Platform.OS === "android" ? [] : rowChips;
     const chips =
@@ -1628,7 +1631,7 @@ function ChatsContent() {
     }
     submit();
   }, [
-    focused,
+    shown,
     hasAnyThreads,
     environmentCount,
     rowChipsKey,
@@ -1810,7 +1813,7 @@ function ChatsContent() {
 
   return (
     <View layout={{ flex: 1 }} style={{ background: inSidebar ? theme.drawer : theme.screen }}>
-      {focused ? null : <HiddenInboxObserver searching={searching} />}
+      {shown ? null : <HiddenInboxObserver searching={searching} />}
       <NavigationBar
         title={{
           text: "T3 Code",
