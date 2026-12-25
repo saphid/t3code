@@ -332,6 +332,14 @@ describe("Spec: Environment Shell Synchronization", () => {
           }),
           resumes: false,
         },
+        {
+          origin: (now: number) => ({
+            ...CURRENT_ORIGIN,
+            omitIdleWorkflowSteps: true,
+            snapshotAt: now - HOUR,
+          }),
+          resumes: false,
+        },
       ] as const;
 
       return Story.make({ name: "shell-cold-start-cache-origin-validation", hosts: [box] })(
@@ -966,6 +974,7 @@ describe("Spec: Environment Shell Synchronization", () => {
       Story.settle(),
       Story.advance("10 seconds"),
       Shell.awaitHttpStarted(relay),
+      Shell.expectHttpQueries(relay, [{ ...FAMILY_FLAGS, resumeFrom: undefined }]),
       answerShellChanges(relay, [
         {
           kind: "thread.updated",

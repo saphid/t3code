@@ -254,6 +254,7 @@ function requestedOmissions(identity: ShellOriginIdentity | null) {
   return {
     omitIdleSubagents: identity?.omitIdleSubagents === true,
     omitOlderSettled: identity?.omitOlderSettled === true,
+    omitIdleWorkflowSteps: identity?.omitIdleWorkflowSteps === true,
   };
 }
 
@@ -272,7 +273,8 @@ function canResumeFrom(
     identity !== null &&
     origin.snapshotAt <= now &&
     (identity.omitIdleSubagents || !origin.omitIdleSubagents) &&
-    (identity.omitOlderSettled || !origin.omitOlderSettled)
+    (identity.omitOlderSettled || !origin.omitOlderSettled) &&
+    (identity.omitIdleWorkflowSteps === true || origin.omitIdleWorkflowSteps !== true)
   );
 }
 
