@@ -1,4 +1,5 @@
 import { mSource, msg, type M } from "gt-i18n";
+import { logToDevice } from "../deviceLog.ts";
 import { errorDisplayMessage, translatableMessage } from "../errors/translatable.ts";
 import type { QueryPersistence } from "./queryPersistence.ts";
 import { createCommandPermissions } from "./commandPermissions.ts";
@@ -543,6 +544,7 @@ export function reportAtomCommandResult(
   }
 
   const label = options.label ?? "atom command";
+  logToDevice(`${label} failed`, Cause.squash(result.cause));
   if (Cause.hasDies(result.cause)) {
     if (options.reportDefect ?? true) {
       reporter.error(`[atom-command] ${label} defected`, result.cause);

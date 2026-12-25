@@ -75,6 +75,7 @@ const appLoad = import("./platform/intlPolyfills.ts")
       import("./state/relaySessionRestore.ts"),
       import("./state/threadList.ts"),
       import("./state/threads.ts"),
+      import("./features/settings/deviceLog.ts"),
     ]),
   )
   .then(

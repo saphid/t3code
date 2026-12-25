@@ -1,5 +1,6 @@
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
+import { isDeviceLogOn, readDeviceLog, setDeviceLogOn } from "@t3tools/client-runtime/device-log";
 import * as Application from "expo-application";
 import Constants from "expo-constants";
 import * as Updates from "expo-updates";
@@ -15,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { shareGeneratedAttachment } from "../../lib/attachmentDownload";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -110,6 +112,7 @@ export function SettingsDiagnosticsRouteScreen() {
       >
         {crashReportingAvailable ? <CrashReportsSetting /> : null}
         {connectionTracesAvailable ? <ConnectionTracesSetting /> : null}
+        <DeviceLogSetting />
 
         <SettingsSection title={gt`Startup crashes`}>
           {state.status === "loading" ? (
@@ -222,6 +225,42 @@ function ConnectionTracesSetting() {
         {gt`When the app connects to a computer through ${{ product: "T3 Connect" }}, it sends the T3 Code team how long each step took, any error type, an ID for this app session, and the app version. Traces never include your threads, prompts, or code.`}
       </Text>
     </View>
+  );
+}
+
+function DeviceLogSetting() {
+  const gt = useGT();
+  const [on, setOn] = useState(isDeviceLogOn);
+  return (
+    <SettingsSection
+      title={gt`Device log`}
+      footer={gt`Records connection changes, failed actions and voice input steps, and keeps them when the app restarts. It leaves out prompts, replies, file contents and addresses, but read it over before sharing. Nothing leaves this device until you share it, and turning it off deletes the log.`}
+    >
+      <SettingsSwitchRow
+        icon="doc.text"
+        label={gt`Keep a log on this device`}
+        value={on}
+        onValueChange={(value) => {
+          setDeviceLogOn(value);
+          setOn(value);
+        }}
+      />
+      {on ? (
+        <SettingsActionRow
+          icon="square.and.arrow.up"
+          label={gt`Share log`}
+          onPress={() => {
+            shareGeneratedAttachment({
+              bytes: new TextEncoder().encode(readDeviceLog()),
+              attachment: { name: "t3code-device-log.txt", mimeType: "text/plain" },
+              signal: new AbortController().signal,
+            }).catch((error: unknown) => {
+              console.warn("[diagnostics] could not share the device log", error);
+            });
+          }}
+        />
+      ) : null}
+    </SettingsSection>
   );
 }
 

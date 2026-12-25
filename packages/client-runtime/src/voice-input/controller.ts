@@ -14,6 +14,8 @@ import {
 } from "./transcription.ts";
 import { msg, type M } from "gt-i18n";
 
+import { logToDevice } from "../deviceLog.ts";
+
 const isVoiceTranscriptionError = Schema.is(VoiceTranscriptionError);
 
 export const MICROPHONE_PERMISSION_ERROR = msg(
@@ -472,6 +474,7 @@ export class VoiceInputController {
       }
 
       const permission = await this.dependencies.requestPermission();
+      logToDevice("voice permission", permission);
       if (!this.isCurrent(operationToken)) return;
       if (this.dependencies.canStart?.() === false) return this.cancel();
       if (!permission.granted) {
@@ -488,6 +491,7 @@ export class VoiceInputController {
           this.transcription = await runTranscriptionOperation(() =>
             transcriber.prepare({ signal: abortController.signal }),
           );
+        logToDevice("voice engine ready");
       } catch (error) {
         if (this.isCurrent(operationToken)) this.setFailure(preparationFailure(error), "retry");
         return;
@@ -905,6 +909,7 @@ export class VoiceInputController {
       this.sessionToken.abandoned = true;
     }
     this.state = state;
+    logToDevice("voice", { phase: state.phase, errorCode: state.errorCode });
     this.dependencies.onStateChange(state);
   }
 }

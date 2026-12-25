@@ -5,6 +5,7 @@ import { Dimensions, Platform } from "react-native";
 
 import { environmentCatalog } from "./connection/catalog";
 import { prewarmDpopProofKeyPair } from "./features/cloud/dpop";
+import "./features/diagnostics/deviceLog";
 import {
   disposeOnFoundationReplace,
   type FoundationHotModule,

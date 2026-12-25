@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { storeReviewUrl } from "@t3tools/client-runtime/app-store";
+import { isDeviceLogOn, readDeviceLog, setDeviceLogOn } from "@t3tools/client-runtime/device-log";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { formatBytes } from "@t3tools/shared/formatBytes";
@@ -527,7 +528,40 @@ function CrashRow(props: { readonly record: StartupCrashRecord }) {
   );
 }
 
-/** Diagnostics: connection traces toggle, 7-day startup crash log, and frame hitch recording. */
+function DeviceLogSection() {
+  const m = useMessages();
+  const [on, setOn] = useState(isDeviceLogOn);
+  return (
+    <GroupedSection
+      title={m(msg("Device log"))}
+      footer={m(
+        msg(
+          "Records connection changes, failed actions and voice input steps, and keeps them when the app restarts. It leaves out prompts, replies, file contents and addresses, but read it over before sharing. Nothing leaves this device until you share it, and turning it off deletes the log.",
+        ),
+      )}
+    >
+      <ToggleRow
+        title={m(msg("Keep a log on this device"))}
+        value={on}
+        onChange={(value) => {
+          setDeviceLogOn(value);
+          setOn(value);
+        }}
+      />
+      {on ? (
+        <ActionRow
+          icon="square.and.arrow.up"
+          title={m(msg("Share log"))}
+          onPress={() => {
+            void shareFile(new TextEncoder().encode(readDeviceLog()), "t3code-device-log.txt");
+          }}
+        />
+      ) : null}
+    </GroupedSection>
+  );
+}
+
+/** Diagnostics: connection traces toggle, device log, 7-day startup crash log, and frame hitch recording. */
 export function DiagnosticsScreen() {
   const theme = useTheme();
   const m = useMessages();
@@ -571,6 +605,8 @@ export function DiagnosticsScreen() {
           }}
         />
       </GroupedSection>
+
+      <DeviceLogSection key="device-log" />
 
       <GroupedSection key="startup-crashes" title={m(msg("Startup crashes"))}>
         {crashState.status === "loading" ? (

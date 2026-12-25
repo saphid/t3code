@@ -23,6 +23,8 @@ Open **Settings → Maintenance → Diagnostics** (select an environment) to ins
 
 On mobile, startup crashes from the last 7 days are recorded under **Settings → Diagnostics** for bug reports.
 
+For a mobile problem that does not crash the app, turn on **Keep a log on this device** there, make the problem happen again, then choose **Share log**. The log survives restarts and stays on the device until you share it. Read it over first. Turning it off deletes it.
+
 ## Inspect local trace files (`t3 trace`)
 
 Summarize latency, rates, interrupts, and failures from the server's rotated trace files directly from the host terminal:
