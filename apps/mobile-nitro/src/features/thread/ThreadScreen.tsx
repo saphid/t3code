@@ -1,3 +1,4 @@
+import { scheduledTasksInThread } from "@t3tools/client-runtime/scheduled-task-destination";
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
 import { hasPendingMergeBack } from "@t3tools/client-runtime/state/thread-workflows";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -194,6 +195,7 @@ import {
   useThreadHostPressureNote,
 } from "./ThreadHostPressureIcon.tsx";
 import { PendingMergeBackRow } from "./ThreadHandoffRow.tsx";
+import { ThreadScheduledTasks } from "./ThreadScheduledTasks.tsx";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow.tsx";
 import { MissingWorkspaceCard } from "./ThreadWorkspaceSheet.tsx";
 import { useCanMoveThreadWorkspace, useMissingWorkspace } from "./useThreadWorkspace.ts";
@@ -750,9 +752,21 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const canShowBackground =
     hasComposer && backgroundTasks.some((task) => task.needsUserAction !== true);
   const canShowSideChats = hasComposer && sideChats.length > pendingSideChats.length;
-  const [accessory, setAccessory] = useState<"side-chats" | "background" | null>(null);
+  const scheduledTasks = AsyncResult.getOrElse(
+    useAtomValue(serverEnvironment.scheduledTasksLive({ environmentId, input: {} })),
+    () => null,
+  );
+  const boundTasks = useMemo(
+    () => scheduledTasksInThread(scheduledTasks?.tasks, threadId),
+    [scheduledTasks, threadId],
+  );
+  const canShowScheduledTasks = hasComposer && boundTasks.length > 0;
+  const [accessory, setAccessory] = useState<
+    "side-chats" | "scheduled-tasks" | "background" | null
+  >(null);
   if (
     (accessory === "side-chats" && !canShowSideChats) ||
+    (accessory === "scheduled-tasks" && !canShowScheduledTasks) ||
     (accessory === "background" && !canShowBackground)
   ) {
     setAccessory(null);
@@ -775,6 +789,17 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             icon: "bubble.left.and.bubble.right",
             selected: accessory === "side-chats",
             onPress: () => setAccessory(accessory === "side-chats" ? null : "side-chats"),
+          },
+        ]
+      : []),
+    ...(canShowScheduledTasks
+      ? [
+          {
+            id: "thread-scheduled-tasks",
+            title: m(msg("Scheduled tasks")),
+            icon: "calendar.badge.clock",
+            selected: accessory === "scheduled-tasks",
+            onPress: () => setAccessory(accessory === "scheduled-tasks" ? null : "scheduled-tasks"),
           },
         ]
       : []),
@@ -1314,6 +1339,14 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             onClose={accessory === "side-chats" ? hideAccessory : null}
           />
         ) : null}
+        {accessory === "scheduled-tasks" ? (
+          <ThreadScheduledTasks
+            environmentId={environmentId}
+            tasks={boundTasks}
+            timeZone={scheduledTasks?.timeZone}
+            onClose={hideAccessory}
+          />
+        ) : null}
         {backgroundTasks.length > 0 ? (
           <BackgroundWorkLines
             threadRef={threadRef}
@@ -1344,6 +1377,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       accessory,
       approval,
       backgroundTasks.length,
+      boundTasks,
       canOperate,
       canUseInspectorColumn,
       environmentId,
@@ -1353,6 +1387,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       missingWorkspace,
       openThreadReview,
       runControls.queuedCount,
+      scheduledTasks?.timeZone,
       shell,
       sideChatsShown,
       threadRef,

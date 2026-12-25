@@ -293,6 +293,7 @@ export interface ThreadDetailScreenProps {
   readonly selectedThreadDetailRef: ScopedThreadRef | null;
   readonly sideChats?: ReadonlyArray<EnvironmentThreadShell>;
   readonly onCloseSideChats?: (() => void) | undefined;
+  readonly scheduledTasks?: React.ReactNode;
   readonly onCloseBackground?: (() => void) | undefined;
   readonly onOpenAgentsInspector?: () => void;
   readonly contentPresentation: ThreadContentPresentation;
@@ -2119,6 +2120,7 @@ function ThreadDetailBody(
                         onClose={props.onCloseSideChats}
                       />
                     ) : null}
+                    {props.scheduledTasks}
                     {props.onCloseBackground && backgroundLine ? (
                       <ThreadStatusLine
                         line={backgroundLine}

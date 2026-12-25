@@ -1,4 +1,6 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import { type M, msg } from "gt-i18n";
 
 import type { EnvironmentThreadShell } from "./state/models.ts";
 import { filterSearchableThreads, threadTitleMatchesQuery } from "./state/threadSearch.ts";
@@ -28,4 +30,22 @@ export function scheduledTaskDestinationRows(
   return target.current !== null && threadTitleMatchesQuery(target.current.title, target.query)
     ? [target.current, ...others]
     : others;
+}
+
+/** The tasks whose runs post into `threadId`. */
+export function scheduledTasksInThread(
+  tasks: ReadonlyArray<ScheduledTask> | undefined,
+  threadId: ThreadId | null,
+): ReadonlyArray<ScheduledTask> {
+  return tasks?.filter((task) => task.threadId !== null && task.threadId === threadId) ?? [];
+}
+
+/** When a task runs, or why it does not; `schedule` is the client's own description of it. */
+export function scheduledTaskStateLine(
+  task: Pick<ScheduledTask, "enabled" | "blockedByPolicy">,
+  schedule: string,
+  resolve: M,
+): string {
+  if (task.blockedByPolicy) return task.blockedByPolicy;
+  return task.enabled ? schedule : resolve(msg`${{ schedule }} · Paused`);
 }

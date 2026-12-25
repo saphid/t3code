@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { scheduledTasksInThread } from "@t3tools/client-runtime/scheduled-task-destination";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -95,9 +96,7 @@ export function ThreadAutomationsPanel(props: {
   const m = useMessages();
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
 
-  const boundTasks = (tasksQuery.data?.tasks ?? []).filter(
-    (task) => task.threadId === props.threadId,
-  );
+  const boundTasks = scheduledTasksInThread(tasksQuery.data?.tasks, props.threadId);
 
   if (tasksQuery.error === null && boundTasks.length === 0) return null;
 

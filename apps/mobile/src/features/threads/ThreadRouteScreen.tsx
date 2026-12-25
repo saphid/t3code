@@ -59,7 +59,9 @@ import { useEnvironmentShellReadiness, useShellRemovedThread } from "../../state
 import { restoredNewTaskDraftKey } from "../../state/new-task-draft-key";
 import { clearPendingThreadCreationOutcome } from "../../state/pending-thread-creation";
 import { recoverFailedThreadDraft } from "../../state/recover-failed-thread-draft";
+import { scheduledTasksInThread } from "@t3tools/client-runtime/scheduled-task-destination";
 import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
 import { dismissGitActionResult, useGitActionProgress } from "../../state/use-vcs-action-state";
 import { vcsEnvironment } from "../../state/vcs";
 import { LoadingScreen } from "../../components/LoadingScreen";
@@ -168,6 +170,7 @@ import {
 } from "../layout/workspace/useAndroidWorkspaceNavigation";
 import { ThreadInspectorHeader, type ThreadInspectorPresentation } from "./thread-inspector-header";
 import { InspectorContentScope, ThreadInspectorPreview } from "./thread-inspector-preview";
+import { ThreadScheduledTasks } from "./ThreadScheduledTasks";
 import { useStartSideChat } from "./useStartSideChat";
 import { useThreadStatusAnnouncements } from "./useThreadStatusAnnouncements";
 import type { ThreadInspectorMode, ThreadInspectorTarget } from "./thread-inspector-navigation";
@@ -1553,15 +1556,28 @@ function ThreadRouteContent(
   // Work waiting on the user always shows its own line; the toggle is for the rest.
   const canShowBackground = canShowActivity && tasks.some((task) => task.needsUserAction !== true);
   const canShowSideChats = canShowActivity && sideChats.length > pendingSideChats.length;
+  const scheduledTasks = useEnvironmentQuery(
+    selectedThreadDetailRef === null
+      ? null
+      : serverEnvironment.scheduledTasksLive({
+          environmentId: selectedThreadDetailRef.environmentId,
+          input: {},
+        }),
+  ).data;
+  const boundTasks = scheduledTasksInThread(
+    scheduledTasks?.tasks,
+    selectedThreadDetailRef?.threadId ?? null,
+  );
+  const canShow = {
+    "side-chats": canShowSideChats,
+    "scheduled-tasks": canShowActivity && boundTasks.length > 0,
+    background: canShowBackground,
+  };
   const [activity, setActivity] = useState<{
     thread: string | null;
-    kind: "side-chats" | "background";
+    kind: keyof typeof canShow;
   } | null>(null);
-  if (
-    activity &&
-    (activity.thread !== routeThreadIdentity ||
-      (activity.kind === "side-chats" ? !canShowSideChats : !canShowBackground))
-  ) {
+  if (activity && (activity.thread !== routeThreadIdentity || !canShow[activity.kind])) {
     setActivity(null);
   }
   // A refused message says to press Stop, which only the background line has.
@@ -1577,7 +1593,7 @@ function ThreadRouteContent(
     if (refusal !== null) setActivity({ thread: routeThreadIdentity, kind: "background" });
   }
   const hideActivity = () => setActivity(null);
-  const toggleActivity = (kind: "side-chats" | "background") =>
+  const toggleActivity = (kind: keyof typeof canShow) =>
     setActivity((current) =>
       current?.kind === kind ? null : { thread: routeThreadIdentity, kind },
     );
@@ -1600,6 +1616,15 @@ function ThreadRouteContent(
       icon: "bubble.left.and.bubble.right",
       selected: activity?.kind === "side-chats",
       onPress: () => toggleActivity("side-chats"),
+    });
+  }
+  if (canShow["scheduled-tasks"]) {
+    activityItems.push({
+      id: "thread-scheduled-tasks",
+      title: gt`Scheduled tasks`,
+      icon: "calendar.badge.clock",
+      selected: activity?.kind === "scheduled-tasks",
+      onPress: () => toggleActivity("scheduled-tasks"),
     });
   }
   if (canShowBackground) {
@@ -1682,6 +1707,17 @@ function ThreadRouteContent(
         selectedThreadDetailRef={selectedThreadDetailRef}
         sideChats={activity?.kind === "side-chats" ? sideChats : pendingSideChats}
         onCloseSideChats={activity?.kind === "side-chats" ? hideActivity : undefined}
+        scheduledTasks={
+          activity?.kind === "scheduled-tasks" ? (
+            <ThreadScheduledTasks
+              environmentId={environmentId}
+              environmentLabel={selectedEnvironmentConnection?.environmentLabel ?? ""}
+              tasks={boundTasks}
+              timeZone={scheduledTasks?.timeZone}
+              onClose={hideActivity}
+            />
+          ) : null
+        }
         onCloseBackground={activity?.kind === "background" ? hideActivity : undefined}
         onOpenAgentsInspector={props.inspectorPresentation ? undefined : handleOpenAgentsInspector}
         contentPresentation={contentPresentation}
