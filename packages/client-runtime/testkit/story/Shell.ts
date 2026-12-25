@@ -1,4 +1,5 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2ShellHttpSnapshot,
@@ -456,8 +457,12 @@ export const Shell = {
       shellThreadFamilies: true,
       shellOlderSettled: true,
     },
+    capabilities?: Partial<ExecutionEnvironmentCapabilities>,
   ): HostRef {
-    return Shell.box(id, { capabilities: FAMILY_CAPABILITIES, serverConfig });
+    return Shell.box(id, {
+      capabilities: { ...FAMILY_CAPABILITIES, ...capabilities },
+      serverConfig,
+    });
   },
 
   seedCache(
@@ -465,10 +470,12 @@ export const Shell = {
     box: HostRef,
     snapshotSequence: number,
     origin?: Persistence.ShellCacheOrigin,
+    eventLogId?: string,
   ) {
     storage.shellCache.set(box.environmentId, {
       ...v2ShellSnapshot,
       snapshotSequence,
+      ...(eventLogId === undefined ? {} : { eventLogId }),
       ...(origin === undefined ? {} : { origin }),
     });
   },
