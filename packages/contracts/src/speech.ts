@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import { NonBlankString, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { NonBlankString, ProjectId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 export const CloudSpeechApiKey = TrimmedNonEmptyString.check(
   Schema.isMaxLength(4096),
@@ -363,6 +363,8 @@ export const SpeechTranscriptionOptions = Schema.Struct({
   speechCustomWords: SpeechCustomWords,
   /** Recognition-only terms, such as the project name; never rewrite the transcript. */
   speechHints: Schema.optionalKey(Schema.Array(SpeechCustomWord).check(Schema.isMaxLength(8))),
+  /** The project whose names a local model listens for. Unknown to the server means no names. */
+  speechProjectId: Schema.optionalKey(ProjectId),
   speechRemoveFillerWords: Schema.Boolean,
   /** Preserve this cue for separately consented transcript cleanup. */
   speechCorrectionWord: Schema.optionalKey(SpeechCorrectionCue),

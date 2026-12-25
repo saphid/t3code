@@ -47,6 +47,8 @@ import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSour
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as SpeechCleanupTagger from "./cleanup/CleanupTagger.ts";
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as SpeechModelStore from "./SpeechModelStore.ts";
 import * as SpeechService from "./SpeechService.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
@@ -694,6 +696,7 @@ effectIt.effect(
             }),
           ),
         ),
+        Layer.provide(ProjectStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
         Layer.provide(serverSettingsLayer),
         Layer.provide(NodeServices.layer),
         Layer.orDie,

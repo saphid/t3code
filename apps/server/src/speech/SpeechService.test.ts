@@ -10,6 +10,10 @@ import * as Result from "effect/Result";
 import * as Exit from "effect/Exit";
 import * as PlatformError from "effect/PlatformError";
 import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS } from "@t3tools/contracts/speech";
+import { EventId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import * as FileSystem from "effect/FileSystem";
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SpeechCleanupTagger from "./cleanup/CleanupTagger.ts";
 import * as SpeechModelStore from "./SpeechModelStore.ts";
@@ -86,6 +90,7 @@ const makeHarness = (initialModelId = PRIMARY_MODEL_ID) => {
     Layer.provide(nativeRuntime),
     Layer.provide(store),
     Layer.provide(cleanupTagger),
+    Layer.provideMerge(ProjectStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
     Layer.provideMerge(ServerSettings.layerTest({ speechModelId: initialModelId })),
     Layer.provide(NodeServices.layer),
   );
@@ -576,6 +581,59 @@ it.effect("a streamed dictation without dictionary terms is decoded once", () =>
     expect(native.transcribe).not.toHaveBeenCalled();
   }).pipe(Effect.scoped, Effect.provide(layer));
 });
+
+it.effect("listens for names in the project's README without rewriting ordinary words", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const root = yield* fileSystem.makeTempDirectoryScoped();
+    const secret = yield* fileSystem.makeTempFileScoped();
+    yield* fileSystem.writeFileString(
+      `${root}/README.md`,
+      "# Getting Started\n\nDeploys on Vercel, stores data in Postgres and tests with Playwright, using TanStack Query.\n\n```sh\nrun with Docker\n```\nThe harbour app also runs on Vercel.\n",
+    );
+    yield* fileSystem.writeFileString(secret, "Written by Mallory.");
+    yield* fileSystem.symlink(secret, `${root}/AGENTS.md`);
+    const { native, layer } = makeHarness(FALLBACK_MODEL_ID);
+    native.supportsVocabulary = true;
+    native.transcribe.mockResolvedValue({ text: "The playwright went home." });
+    yield* Effect.gen(function* () {
+      const speech = yield* SpeechService.SpeechService;
+      const projectId = ProjectId.make("project");
+      const timestamp = "2026-01-01T00:00:00.000Z";
+      yield* (yield* ProjectStore.ProjectStoreV2).apply({
+        type: "project.created",
+        eventId: EventId.make("project-created"),
+        sequence: 1,
+        aggregateKind: "project",
+        aggregateId: projectId,
+        occurredAt: timestamp,
+        commandId: null,
+        causationEventId: null,
+        correlationId: null,
+        metadata: {},
+        payload: {
+          projectId,
+          title: "Harbour",
+          workspaceRoot: root,
+          defaultModelSelection: null,
+          scripts: [],
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        },
+      });
+      const text = yield* speech.transcribe(pcm(), {
+        ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+        speechHints: ["Harbour"],
+        speechCustomWords: [{ term: "PostgreSQL", aliases: ["Postgres"] }],
+        speechProjectId: projectId,
+      });
+      expect(text).toBe("The playwright went home.");
+      expect(native.transcribe.mock.calls[0]?.[1]).toMatchObject({
+        vocabulary: ["Harbour", "PostgreSQL", "Vercel", "Playwright", "TanStack Query"],
+      });
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
 
 it.effect("matches straight and curly apostrophes in exact dictionary entries", () => {
   const { native, layer } = makeHarness();

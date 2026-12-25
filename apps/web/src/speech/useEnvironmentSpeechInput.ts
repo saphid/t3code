@@ -408,6 +408,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       const current = latestRef.current;
       return {
         environmentId: current.input.environmentId,
+        projectId: current.input.projectId ?? null,
         projectName: current.input.projectName ?? null,
         projectWords: resolveProjectSettings(
           readEnvironmentSettings(current.input.environmentId),

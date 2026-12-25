@@ -45,6 +45,7 @@ import { listNativeSpeechGpuDevices, loadNativeSpeechModel } from "./native.ts";
 import { nativeSpeechLanguage } from "./nativeLanguage.ts";
 import { SILERO_VAD } from "./silero.ts";
 import { isSpeechPlatformSupported } from "./platform.ts";
+import { makeProjectNames } from "./projectNames.ts";
 import * as SpeechModelStore from "./SpeechModelStore.ts";
 
 const PREPARED_MODEL_IDLE_MS = 5 * 60_000;
@@ -237,6 +238,7 @@ const make = Effect.gen(function* () {
   const cleanupTagger = yield* SpeechCleanupTagger.SpeechCleanupTagger;
   const nativeRuntime = yield* NativeSpeechRuntime;
   const decodeVoice = yield* makeVoiceDecoder;
+  const projectNames = yield* makeProjectNames;
   const scope = yield* Effect.scope;
   const clock = yield* Clock.Clock;
   const now = () => clock.currentTimeMillisUnsafe();
@@ -779,7 +781,10 @@ const make = Effect.gen(function* () {
             });
             const vadPath = yield* silenceModelPath(loaded, options, false);
             const customWords = normalizeSpeechCustomWords(options.speechCustomWords).terms;
-            const recognitionWords = speechRecognitionWords(options.speechHints, customWords);
+            const recognitionWords = speechRecognitionWords(options.speechHints, [
+              ...customWords,
+              ...(yield* projectNames(options)),
+            ]);
             // The vocabulary capability guarantees plain transcription, not translation.
             const vocabularyFor = (inference: LoadedModel) =>
               inference.supportsVocabulary && !translateToEnglish ? recognitionWords : [];
@@ -914,7 +919,10 @@ const make = Effect.gen(function* () {
     if (downloading?.modelId === definition.id) return yield* new SpeechBusyError({ operation });
     const language = effectiveSpeechLanguage(definition, options.speechLanguage);
     const customWords = normalizeSpeechCustomWords(options.speechCustomWords).terms;
-    const recognitionWords = speechRecognitionWords(options.speechHints, customWords);
+    const recognitionWords = speechRecognitionWords(options.speechHints, [
+      ...customWords,
+      ...(yield* projectNames(options)),
+    ]);
     let correct: (text: string) => string = (text) => text;
     const [modelPath, installedVadPath] = yield* Effect.all(
       [installedModelPath(definition), store.installedPath(SILERO_VAD)],
