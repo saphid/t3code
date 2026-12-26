@@ -71,6 +71,8 @@ type LocalModel = {
   readonly speakable?: (text: string) => string;
   /** The request option that carries a clip's transcript, for models that want one. */
   readonly clipText?: "reference_text" | "prompt_text";
+  /** The option that takes a voice file, for a model whose own option list predates its new name. */
+  readonly voiceFileOption?: "voice_embedding_path";
   /** False for a model with one voice and no option to choose it. */
   readonly voiceOption?: false;
   /** Request options the model needs beyond voice and speed. */
@@ -121,6 +123,19 @@ const gguf = (filename: string, size: number, sha256: string): SpeechModelStore.
   filename,
   size,
   sha256,
+});
+
+// Gradium publishes these voices under Apache 2.0. Every one is the same size.
+const PHONON_VOICES = "gradium/phonon-voices";
+const phononVoice = (name: string, voiceId: string, sha256: string): LocalVoice => ({
+  id: name,
+  file: {
+    id: PHONON_VOICES,
+    revision: "6eb682034a8b7ddf8b0cc14664975b93f1bcb403",
+    filename: `voices/${voiceId}.safetensors`,
+    size: 256_136,
+    sha256,
+  },
 });
 
 // LibriTTS-R recordings (CC BY 4.0), for models that imitate a speaker instead of naming voices.
@@ -1176,6 +1191,74 @@ const LOCAL_SYNTHESIS_MODELS: readonly LocalModel[] = [
     espeakData: ESPEAK_DATA,
   },
   {
+    id: "gradium-phonon-english",
+    name: "Gradium Phonon English",
+    description: "Ten American and British voices. Tiny, and fast on any computer.",
+    file: {
+      id: "gradium/phonon-31m-en-audiocpp",
+      revision: "55e1eabdb970e2bc5e8e5578f80798f0487ea5fa",
+      filename: "phonon-31m-en-q8_0.gguf",
+      size: 85_204_768,
+      sha256: "0545ad0c500015477b4fbef004810d8d1ba6aca5ccc7cbcde1dc9c7ba9556b05",
+    },
+    voiceFileOption: "voice_embedding_path",
+    appliesSpeed: false,
+    takesLanguage: false,
+    voices: [
+      phononVoice(
+        "Harper",
+        "4SZHfMpw-p46Ywgs",
+        "6b3da6e2d796a20c51af892c482bd6509fb88267a221aff83c870843dee2a123",
+      ),
+      phononVoice(
+        "Everly",
+        "vjFyp2BcCyTlUmYb",
+        "958ea94da14f46dd48c7f64adac11ed2ad2aa45f7ccd165dfebab5272664402e",
+      ),
+      phononVoice(
+        "Hadley",
+        "bXwrkHhURL1VFJdG",
+        "a879938aa9a2df0a8220bdadef88137929f71e887bd91e7db205bd5fa11661d2",
+      ),
+      phononVoice(
+        "Easton",
+        "LMDIYE0Oa377Qh6Z",
+        "45c582673cb20edb04ddcca2b5a8865ddfb0a82599efadb269021e87d20fbdd4",
+      ),
+      phononVoice(
+        "Preston",
+        "qIxlZ7Ei8KvWlyQH",
+        "6e04b84d3ae8751b22bca0a4f63936f9cb648f4f2182b2d0788071ea1c0b68a1",
+      ),
+      phononVoice(
+        "Miles",
+        "d9XCyhjo4JhkHF1d",
+        "eab20e4f159b48cfbc01b1885804e24f681f80e7a64f909182763a4e3361bee8",
+      ),
+      phononVoice(
+        "Imogen",
+        "gDT1nz7Ie36ZhL-C",
+        "1980ab3c35fa98a25b5f3b5e643fd852e14ca8a12a4a26b06aaf1abf2a8c68b1",
+      ),
+      phononVoice(
+        "Maeve",
+        "6PWnV0Nq4wu7RVBT",
+        "56494ee67d533ad227ff0dfd0b1c13ff5aa91f1ad6e596e66c2986ba3005e844",
+      ),
+      phononVoice(
+        "Hugh",
+        "YyKcxPG7iIgS3jsK",
+        "3169d74b47a54d1eb15e4c243f56393abe9fe90c7e1c308ecf96ee67618b152a",
+      ),
+      phononVoice(
+        "Edwin",
+        "zUCxzrOrugTSis03",
+        "ff1d0735b8b45710462b1d1f846da040f970c6eb62c7c2f36dbfb8e5bde74f1e",
+      ),
+    ],
+    languages: ["en"],
+  },
+  {
     id: "gradium-phonon-multilingual",
     name: "Gradium Phonon",
     description: "One voice in 5 languages. Tiny and fast. For non-commercial use only.",
@@ -1983,7 +2066,7 @@ const make = Effect.gen(function* () {
             ...(voice.clip
               ? definition.clipText && { [definition.clipText]: voice.clip.text }
               : voicePath
-                ? { voice_embedding_file: voicePath }
+                ? { [definition.voiceFileOption ?? "voice_embedding_file"]: voicePath }
                 : definition.voiceOption !== false && { voice_id: voice.id }),
             ...(definition.appliesSpeed ? { speed: String(request.speed) } : {}),
           },
