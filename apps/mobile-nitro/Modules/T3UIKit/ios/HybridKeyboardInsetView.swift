@@ -35,6 +35,7 @@ final class KeyboardInsetHostView: UIView {
   private let scrollToEnd = KeyboardInsetHostView.makeScrollToEndButton()
   private var offsetObservation: NSKeyValueObservation?
   private var scrollToEndShown = false
+  private var scrollToEndCheckQueued = false
   /// The list painted with an ancestor's color so a theme change can repaint it.
   private weak var edgeFilledScrollView: UIScrollView?
 
@@ -310,11 +311,22 @@ final class KeyboardInsetHostView: UIView {
     return button
   }
 
-  private func updateScrollToEnd() {
+  private func updateScrollToEnd(settled: Bool = false) {
     guard anchorsToEnd, let scrollView = insetScrollView else { return }
     let end = scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
     let show = end - scrollView.contentOffset.y > KeyboardInsetHostView.scrollToEndThreshold
     guard show != scrollToEndShown else { return }
+    // Rows added above grow the list before its position follows in the same pass, which reads as
+    // far from the end for one frame. A distance that is still there after the pass is real.
+    if show && !settled {
+      guard !scrollToEndCheckQueued else { return }
+      scrollToEndCheckQueued = true
+      DispatchQueue.main.async { [weak self] in
+        self?.scrollToEndCheckQueued = false
+        self?.updateScrollToEnd(settled: true)
+      }
+      return
+    }
     scrollToEndShown = show
     if show { scrollToEnd.isHidden = false }
     UIView.animate(withDuration: show ? 0.18 : 0.12) {
