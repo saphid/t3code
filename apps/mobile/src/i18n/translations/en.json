@@ -7629,6 +7629,7 @@
   "3ee966dd3c55a8f6": "Set each time this provider starts, for example an API key or a base URL.",
   "c91ec63c9409a518": "Move to top",
   "9d72616168a15185": "Move to bottom",
+  "7ee0acb4935c7007": "Message attachments stay on the original machine. Save any files you need before moving.",
   "d410bd202b803e05": "Favorites",
   "3771eea5f0948aef": "All",
   "e516960215bf709e": "Add a project before importing sessions.",

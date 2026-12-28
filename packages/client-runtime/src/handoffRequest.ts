@@ -7,6 +7,10 @@ import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2
 import type { LinkableMachine } from "./linkRequest.ts";
 import type { EnvironmentProject } from "./state/models.ts";
 
+export const HANDOFF_ATTACHMENT_NOTICE = msg(
+  "Message attachments stay on the original machine. Save any files you need before moving.",
+);
+
 export type HandoffRequestItem = Extract<
   OrchestrationV2TurnItem,
   { readonly type: "handoff_request" }

@@ -13216,6 +13216,7 @@
   "2dda864ac26b7a41": ["Créez un lien sur ", { "i": 1, "v": "v" }, " : Paramètres → Partage et accès → Clients → Créer un lien, puis collez son code ici."],
   "c91ec63c9409a518": "Placer en haut",
   "9d72616168a15185": "Placer en bas",
+  "7ee0acb4935c7007": "Les pièces jointes restent sur la machine d’origine. Enregistrez les fichiers dont vous avez besoin avant de déplacer le fil.",
   "b0147a5f9ad9ba7e": ["En cache : ", ["tokens"]],
   "b2a0a04b4f8b6bcc": ["Compactage à ", ["tokens"]],
   "b69a52f49e86a2bd": ["Impossible de vérifier les mises à jour des fournisseurs : ", ["machines"]],

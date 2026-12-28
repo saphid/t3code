@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { HANDOFF_ATTACHMENT_NOTICE } from "@t3tools/client-runtime/handoff-request";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -105,6 +106,9 @@ export function ThreadHandoffSheet() {
             "The thread moves with its conversation and its code, including commits you have not pushed and uncommitted changes. This copy becomes read-only.",
           ),
         )}
+      </Text>
+      <Text fontSize={14} lineHeight={20} color={theme.secondary}>
+        {m(HANDOFF_ATTACHMENT_NOTICE)}
       </Text>
       {outboxWaiting ? (
         <Text fontSize={14} color={theme.danger}>

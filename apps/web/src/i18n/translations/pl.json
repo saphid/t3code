@@ -14030,6 +14030,7 @@
   "2dda864ac26b7a41": ["Utwórz link parowania na ", { "i": 1, "v": "v" }, ": Ustawienia → Udostępnianie i dostęp → Klienci → Utwórz link parowania, a potem wklej tutaj jego kod."],
   "c91ec63c9409a518": "Przenieś na górę",
   "9d72616168a15185": "Przenieś na dół",
+  "7ee0acb4935c7007": "Załączniki do wiadomości pozostają na pierwotnym komputerze. Przed przeniesieniem wątku zapisz potrzebne pliki.",
   "b0147a5f9ad9ba7e": ["Z pamięci podręcznej: ", ["tokens"]],
   "b2a0a04b4f8b6bcc": ["Kompaktowanie przy ", ["tokens"]],
   "b69a52f49e86a2bd": ["Nie udało się sprawdzić aktualizacji dostawców: ", ["machines"]],

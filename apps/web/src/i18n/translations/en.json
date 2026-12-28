@@ -12629,6 +12629,7 @@
   "2dda864ac26b7a41": ["Create a link on ", { "i": 1, "v": "v" }, ": Settings → Sharing & access → Clients → Create link, then paste its code here."],
   "c91ec63c9409a518": "Move to top",
   "9d72616168a15185": "Move to bottom",
+  "7ee0acb4935c7007": "Message attachments stay on the original machine. Save any files you need before moving.",
   "b0147a5f9ad9ba7e": ["Cached: ", ["tokens"]],
   "b2a0a04b4f8b6bcc": ["Compacts at ", ["tokens"]],
   "b69a52f49e86a2bd": ["Could not check for provider updates: ", ["machines"]],

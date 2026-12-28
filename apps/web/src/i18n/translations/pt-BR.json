@@ -13117,6 +13117,7 @@
   "2dda864ac26b7a41": ["Crie um link em ", { "i": 1, "v": "v" }, ": Configurações → Compartilhamento → Clientes → Criar link e cole o código aqui."],
   "c91ec63c9409a518": "Mover para o início",
   "9d72616168a15185": "Mover para o fim",
+  "7ee0acb4935c7007": "Os anexos das mensagens ficam na máquina original. Salve os arquivos necessários antes de mover a thread.",
   "b0147a5f9ad9ba7e": ["Em cache: ", ["tokens"]],
   "b2a0a04b4f8b6bcc": ["Compacta em ", ["tokens"]],
   "b69a52f49e86a2bd": ["Não foi possível verificar atualizações dos provedores: ", ["machines"]],

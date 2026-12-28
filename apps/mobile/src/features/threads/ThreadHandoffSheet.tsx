@@ -1,4 +1,5 @@
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { HANDOFF_ATTACHMENT_NOTICE } from "@t3tools/client-runtime/handoff-request";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -88,7 +89,8 @@ export function ThreadHandoffSheet({ route }: StaticScreenProps<HandoffTarget>) 
         <T>
           The thread moves with its conversation and its code, including commits you have not pushed
           and uncommitted changes. This copy becomes read-only.
-        </T>
+        </T>{" "}
+        {m(HANDOFF_ATTACHMENT_NOTICE)}
       </Text>
       {outboxWaiting ? (
         <Text accessibilityRole="alert" className="pt-2 text-sm text-danger-foreground">

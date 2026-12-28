@@ -12903,6 +12903,7 @@
   "2dda864ac26b7a41": ["Skapa en länk på ", { "i": 1, "v": "v" }, ": Inställningar → Delning och åtkomst → Klienter → Skapa länk och klistra sedan in dess kod här."],
   "c91ec63c9409a518": "Flytta överst",
   "9d72616168a15185": "Flytta nederst",
+  "7ee0acb4935c7007": "Bilagor i meddelanden finns kvar på den ursprungliga datorn. Spara de filer du behöver innan du flyttar tråden.",
   "b0147a5f9ad9ba7e": ["Cachade: ", ["tokens"]],
   "b2a0a04b4f8b6bcc": ["Komprimeras vid ", ["tokens"]],
   "b69a52f49e86a2bd": ["Kunde inte söka efter leverantörsuppdateringar: ", ["machines"]],

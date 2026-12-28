@@ -13411,6 +13411,7 @@
   "2dda864ac26b7a41": ["Erstelle einen Link auf ", { "i": 1, "v": "v" }, ": Einstellungen → Freigabe & Zugriff → Clients → Link erstellen, und füge den Code dann hier ein."],
   "c91ec63c9409a518": "Ganz nach oben",
   "9d72616168a15185": "Ganz nach unten",
+  "7ee0acb4935c7007": "Nachrichtenanhänge bleiben auf dem ursprünglichen Rechner. Speichere alle benötigten Dateien vor dem Verschieben.",
   "b0147a5f9ad9ba7e": ["Im Cache: ", ["tokens"]],
   "b2a0a04b4f8b6bcc": ["Komprimierung bei ", ["tokens"]],
   "b69a52f49e86a2bd": ["Anbieter-Updates konnten nicht geprüft werden: ", ["machines"]],

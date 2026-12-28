@@ -13163,6 +13163,7 @@
   "2dda864ac26b7a41": ["Crea un enlace en ", { "i": 1, "v": "v" }, ": Ajustes → Compartir y acceso → Clientes → Crear enlace, y pega aquí su código."],
   "c91ec63c9409a518": "Mover al principio",
   "9d72616168a15185": "Mover al final",
+  "7ee0acb4935c7007": "Los archivos adjuntos se quedan en el equipo original. Guarda los que necesites antes de mover el hilo.",
   "b0147a5f9ad9ba7e": ["En caché: ", ["tokens"]],
   "b2a0a04b4f8b6bcc": ["Se compacta a los ", ["tokens"]],
   "b69a52f49e86a2bd": ["No se pudieron comprobar las actualizaciones de proveedores: ", ["machines"]],

@@ -1,6 +1,7 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
+  HANDOFF_ATTACHMENT_NOTICE,
   HANDOFF_LINK_DEFAULT_ACCESS,
   handoffLinkCandidates,
   handoffRequestDisplay,
@@ -281,6 +282,7 @@ function PendingHandoffRequest(props: {
                     ),
                   )}
         </RequestNote>
+        <RequestNote>{m(HANDOFF_ATTACHMENT_NOTICE)}</RequestNote>
       </View>
       {error !== null ? (
         <RequestError message={error} />

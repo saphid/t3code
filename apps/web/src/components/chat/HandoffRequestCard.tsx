@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  HANDOFF_ATTACHMENT_NOTICE,
   HANDOFF_LINK_DEFAULT_ACCESS,
   handoffLinkCandidates,
   handoffRequestDisplay,
@@ -204,7 +205,8 @@ function PendingHandoffRequest(props: {
           <T>
             It moves with its conversation and its code, uncommitted changes included. This copy
             becomes read-only.
-          </T>
+          </T>{" "}
+          {m(HANDOFF_ATTACHMENT_NOTICE)}
         </p>
         <Select
           value={target?.environmentId ?? null}
