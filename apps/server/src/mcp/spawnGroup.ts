@@ -12,6 +12,7 @@ import type * as ThreadManagement from "../orchestration-v2/ThreadManagementServ
 import { isPeerTransportFailure } from "../peer/PeerMcpClient.ts";
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
 
+type LinkedClaim = { readonly key: string; readonly canCreate: boolean };
 type Threads = ThreadManagement.ThreadManagementService["Service"];
 
 /**
@@ -88,7 +89,7 @@ export const withSpawnGroup = Effect.fn("SpawnGroup.withSpawnGroup")(function* <
   scope: McpInvocationScope,
   threads: Threads,
   parentId: ThreadId | undefined,
-  target: { readonly threadId: ThreadId } | { readonly once: string | undefined },
+  target: { readonly threadId: ThreadId } | { readonly once: LinkedClaim | undefined },
   launch: (group: ThreadGroup | undefined) => Effect.Effect<A, E, R>,
   joined: (result: A, group: ThreadGroup) => boolean,
 ) {
@@ -175,6 +176,7 @@ export const launchLinked = Effect.fn("SpawnGroup.launchLinked")(function* <
               ),
             ),
           `${environmentId}:${result.threadId}`,
+          parent.group == null && batch.proposal === proposal,
         );
         return result;
       }),
@@ -189,12 +191,13 @@ export const groupSpawnedThread = Effect.fn("SpawnGroup.groupSpawnedThread")(fun
   parentId: ThreadId,
   joinChild: (group: ThreadGroup) => Effect.Effect<unknown, E, R>,
   once?: string,
+  canCreate = true,
 ) {
   yield* withSpawnGroup(
     scope,
     threads,
     parentId,
-    { once },
+    { once: once === undefined ? undefined : { key: once, canCreate } },
     (group) => (group === undefined ? Effect.void : joinChild(group)),
     () => true,
   ).pipe(Effect.ignore);
@@ -204,7 +207,7 @@ const claimGroup = Effect.fnUntraced(function* (
   batch: Batch,
   threads: Threads,
   parentId: ThreadId,
-  once: string | undefined,
+  once: LinkedClaim | undefined,
 ) {
   if (batch.undoing !== undefined) yield* Deferred.await(batch.undoing);
   const proposal = batch.proposal;
@@ -215,17 +218,22 @@ const claimGroup = Effect.fnUntraced(function* (
   const parent = yield* threads.getThreadShell(parentId).pipe(Effect.orElseSucceed(() => null));
   // A subagent made before subagents stopped inheriting groups still carries its parent's.
   if (parent === null || !canShareGroup(parent)) return;
-  const made = parent.group ? undefined : (proposal.group ??= newGroupFor(parent));
+  // A delayed reply must not regroup a parent the user removed. Record the no-op
+  // with the same command id so retrying this launch cannot regroup it either.
+  const made =
+    parent.group || once?.canCreate === false
+      ? undefined
+      : (proposal.group ??= newGroupFor(parent));
   let group = parent.group ?? made;
-  if (group === undefined) return;
+  if (group === undefined && once === undefined) return;
   if (made !== undefined || once !== undefined) {
     // Not interruptible, so a cancelled launch still records the group that it made.
     const claim = yield* threads
       .dispatch({
         type: "thread.group.set",
-        commandId: CommandId.make(`spawn-group:launch:${once ?? NodeCrypto.randomUUID()}`),
+        commandId: CommandId.make(`spawn-group:launch:${once?.key ?? NodeCrypto.randomUUID()}`),
         threadId: parentId,
-        group,
+        group: group ?? null,
         expectedGroup: parent.group ?? null,
       })
       .pipe(

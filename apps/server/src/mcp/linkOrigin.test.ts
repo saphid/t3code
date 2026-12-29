@@ -771,6 +771,22 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       assert.deepEqual(yield* Deferred.await(confirmed), moved);
       assert.deepEqual(yield* groupOf(parent), moved);
 
+      // Removing the parent while the worker starts also survives a retry of that launch.
+      const delayed = (beforeReply: Effect.Effect<unknown>) =>
+        SpawnGroup.launchLinked(
+          agent(true),
+          threads,
+          parent,
+          EnvironmentId.make("environment:laptop"),
+          () => beforeReply.pipe(Effect.as({ threadId: ThreadId.make("thread:parent-removed") })),
+          () => Effect.die("A removed parent must not move its worker"),
+        );
+      yield* delayed(setGroup(parent, null).pipe(Effect.orDie));
+      assert.isNull(yield* groupOf(parent));
+      yield* delayed(Effect.void);
+      assert.isNull(yield* groupOf(parent));
+      yield* setGroup(parent, moved);
+
       // A linked launch runs its group step once per launched thread, so its retry changes nothing.
       let joins = 0;
       const linked = (join: Effect.Effect<void, string>) =>
