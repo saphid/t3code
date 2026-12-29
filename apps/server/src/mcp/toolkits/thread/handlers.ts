@@ -606,7 +606,8 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         });
       }
       const icon =
-        input.group?.icon ?? (current?.id === input.group?.id ? current?.icon : undefined);
+        input.group?.icon ??
+        (!scope.launchGroup && current?.id === input.group?.id ? current?.icon : undefined);
       const result = yield* threads
         .dispatch(
           input.action === "group" && input.group

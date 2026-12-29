@@ -310,10 +310,15 @@ const make = Effect.gen(function* () {
     > = tool.name === "t3_thread_wait"
       ? (validateThreadWaitTimeoutMs((params as OrchestratorMcpThreadWaitInput).timeoutMs).pipe(
           Effect.flatMap((timeoutMs) =>
-            waitForThread(scope, environmentId, {
-              ...(params as OrchestratorMcpThreadWaitInput),
-              timeoutMs,
-            }),
+            waitForThread(
+              scope,
+              environmentId,
+              {
+                ...(params as OrchestratorMcpThreadWaitInput),
+                timeoutMs,
+              },
+              options?.questionCursor,
+            ),
           ),
         ) as Effect.Effect<Tool.Success<typeof tool>, OrchestratorMcpFailure>)
       : newest === undefined

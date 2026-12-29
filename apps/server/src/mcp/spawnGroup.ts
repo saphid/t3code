@@ -9,6 +9,7 @@ import * as Exit from "effect/Exit";
 
 import { canShareGroup, newGroupFor } from "../orchestration-v2/threadGroups.ts";
 import type * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import { isPeerTransportFailure } from "../peer/PeerMcpClient.ts";
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
 
 type Threads = ThreadManagement.ThreadManagementService["Service"];
@@ -147,7 +148,15 @@ export const launchLinked = Effect.fn("SpawnGroup.launchLinked")(function* <
           scope,
           threads,
           parentId,
-          (current) => confirm(result.threadId, current),
+          (current) =>
+            confirm(result.threadId, current).pipe(
+              // The launch succeeded with this proposal. A lost confirmation is not a refusal:
+              // undoing the parent would strand a worker already created in the group.
+              Effect.catchIf(
+                (error) => current.id === group?.id && isPeerTransportFailure(error),
+                () => Effect.void,
+              ),
+            ),
           `${environmentId}:${result.threadId}`,
         );
         return result;

@@ -466,6 +466,13 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
         assert.isFalse((yield* confirm(worker)).isError);
         assert.deepEqual((yield* threads.getThreadShell(worker))?.group, claimed);
 
+        const iconRemoved = yield* start("icon-removed", {
+          ...claimed,
+          icon: { kind: "lucide", name: "rocket", color: "violet" },
+        });
+        assert.isFalse((yield* confirm(iconRemoved)).isError);
+        assert.deepEqual((yield* threads.getThreadShell(iconRemoved))?.group, claimed);
+
         const moved = yield* start("manual-move", original);
         yield* call(peer, "t3_thread_group", { action: "ungroup", threadId: moved });
         assert.isTrue((yield* confirm(moved)).isError);
@@ -681,6 +688,22 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       assert.deepEqual(yield* groupOf(later), fresh);
 
       const threads = yield* ThreadManagement.ThreadManagementService;
+      yield* setGroup(parent, null);
+      let sentGroup: ThreadGroup | undefined;
+      yield* SpawnGroup.launchLinked(
+        agent(true),
+        threads,
+        parent,
+        EnvironmentId.make("environment:laptop"),
+        (group) =>
+          Effect.sync(() => {
+            sentGroup = group;
+            return { threadId: ThreadId.make("thread:lost-confirmation") };
+          }),
+        () => Effect.fail(PeerMcpClient.PeerTransportFailure.from({ kind: "replyLost" })),
+      );
+      assert.isDefined(sentGroup);
+      assert.deepEqual(yield* groupOf(parent), sentGroup);
       yield* setGroup(parent, null);
       const proposed = yield* Deferred.make<ThreadGroup | undefined>();
       const release = yield* Deferred.make<void>();
