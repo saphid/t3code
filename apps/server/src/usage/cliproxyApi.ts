@@ -69,7 +69,7 @@ const CodexUsage = Schema.Struct({
       Schema.Struct({
         has_credits: Schema.optional(Schema.NullOr(Schema.Boolean)),
         unlimited: Schema.optional(Schema.NullOr(Schema.Boolean)),
-        balance: Schema.optional(Schema.NullOr(Schema.Union([Schema.Number, Schema.String]))),
+        balance: Schema.optional(Schema.Unknown),
       }),
     ),
   ),
@@ -344,13 +344,14 @@ const CODEX_HUB: HubProvider = {
       },
     });
     // A full included allowance can still serve requests. Reset credits are separate.
-    const balance = usage.credits?.balance;
+    const balance = Number.parseFloat(String(usage.credits?.balance));
     const canContinue =
       usage.rate_limit?.allowed === true ||
       usage.rate_limit?.limit_reached === false ||
       (!usage.spend_control?.reached &&
         (usage.credits?.unlimited ||
-          (balance == null ? usage.credits?.has_credits : Number(balance) > 0)));
+          // A missing or unreadable balance is unknown, not zero.
+          (Number.isNaN(balance) ? usage.credits?.has_credits : balance > 0)));
     return {
       ...listedIdentity(account),
       plan: codexPlanLabel(planType),

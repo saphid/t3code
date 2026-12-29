@@ -480,10 +480,19 @@ export function hubPoolExhausted(
   const hubs = instanceHubs(provider, sources);
   if (hubs.some((hub) => hub.error || hub.unreadProviders?.length)) return false;
   const accounts = hubs.flatMap((hub) => hub.accounts);
-  const usable = accounts.filter(
-    ({ driver, usageLimits }) =>
-      now - Date.parse(usageLimits.checkedAt) > HUB_READING_MAX_AGE_MS ||
-      !exhaustedUsageWindow({ ...provider, driver, usageLimits }, now, model)?.resetsAt,
+  const usable = hubs.flatMap((hub) =>
+    hub.accounts.filter(
+      ({ driver, usageLimits }) =>
+        now - Date.parse(usageLimits.checkedAt) > HUB_READING_MAX_AGE_MS ||
+        // A failed probe leaves the reading of an earlier poll in place.
+        Date.parse(usageLimits.checkedAt) < Date.parse(hub.checkedAt) ||
+        !exhaustedUsageWindow(
+          { ...provider, driver, usageLimits },
+          now,
+          // An xAI account reports as Cursor, but its one window limits every model.
+          driver === "cursor" ? undefined : model,
+        )?.resetsAt,
+    ),
   );
   // Model lists are only searched once some account is spent.
   if (usable.length === accounts.length) return false;

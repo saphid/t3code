@@ -105,6 +105,7 @@ const PREFLIGHT_PRIMARY_STATES = [
   "exhausted",
   "exhausted Codex hub",
   "exhausted Claude hub",
+  "exhausted Grok hub",
   "not installed",
   "disabled",
   "disabled, thread default model cannot generate text",
@@ -117,6 +118,8 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
     const hubDriver = ProviderDriverKind.make(
       primaryState === "exhausted Claude hub" ? "claudeAgent" : "codex",
     );
+    // Codex reaches Grok through a hub, which reports xAI accounts under the Cursor driver.
+    const grokHub = primaryState === "exhausted Grok hub";
     const primary = ProviderInstanceId.make(behindHub ? "hub_work" : "codex");
     const endpoint = "http://hub.test";
     const checkedAt = "1970-01-01T00:00:00Z";
@@ -222,6 +225,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
         : {}),
     });
     let secondUsed = 100;
+    let polledAt = checkedAt;
     const service = yield* TextGeneration.make.pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -245,16 +249,20 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
                 kind: "cliproxy" as const,
                 label: "Hub",
                 origin: endpoint,
-                checkedAt,
+                checkedAt: polledAt,
                 accounts: [100, secondUsed].map((usedPercent, index) => ({
                   id: String(index),
-                  driver: hubDriver,
+                  driver: grokHub ? ProviderDriverKind.make("cursor") : hubDriver,
                   models: ["chat-model", DEFAULT_TEXT_GENERATION_MODEL],
                   usageLimits: {
                     checkedAt,
                     windows: [
                       {
-                        id: hubDriver === "codex" ? "primary" : "five_hour",
+                        id: grokHub
+                          ? "subscription"
+                          : hubDriver === "codex"
+                            ? "primary"
+                            : "five_hour",
                         kind: "session" as const,
                         label: "Session",
                         usedPercent,
@@ -301,11 +309,16 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
     if (behindHub) {
       secondUsed = 35;
       yield* generate;
-      // An old report says nothing about the hub now.
+      // A failed probe keeps the earlier reading, but the account may have recovered since.
       secondUsed = 100;
+      polledAt = "1970-01-01T00:05:00Z";
+      yield* TestClock.adjust("5 minutes");
+      yield* generate;
+      // An old report says nothing about the hub now.
+      polledAt = checkedAt;
       yield* TestClock.adjust("1 day");
       yield* generate;
-      expect(calls).toEqual([threadDefault, selection, selection]);
+      expect(calls).toEqual([threadDefault, selection, selection, selection]);
       return;
     }
     expect(calls).toEqual([
