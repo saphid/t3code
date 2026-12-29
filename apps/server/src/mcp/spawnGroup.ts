@@ -1,7 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- randomUUID only makes dispatch command ids unique; nothing replays or seeds them
 import * as NodeCrypto from "node:crypto";
 
-import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { CommandId, type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { sameThreadGroup, type ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -21,6 +21,7 @@ type Threads = ThreadManagement.ThreadManagementService["Service"];
  */
 type Batch = {
   launches: number;
+  proposal: { group?: ThreadGroup | undefined };
   made: ThreadGroup[];
   readonly joined: Set<string>;
   /** Set while the parent leaves an empty group. A launch that starts meanwhile waits for it. */
@@ -32,6 +33,7 @@ const enterBatch = (parentId: ThreadId) =>
   Effect.sync(() => {
     const batch: Batch = batches.get(parentId) ?? {
       launches: 0,
+      proposal: {},
       made: [],
       joined: new Set<string>(),
       undoing: undefined,
@@ -46,6 +48,7 @@ const leaveBatch = (threads: Threads, parentId: ThreadId, batch: Batch) =>
     batch.launches -= 1;
     if (batch.launches > 0 || batch.undoing !== undefined) return Effect.void;
     const empty = batch.made.filter((group) => !batch.joined.has(group.id));
+    batch.proposal = {};
     batch.made = [];
     batch.joined.clear();
     if (empty.length === 0) {
@@ -108,6 +111,51 @@ export const withSpawnGroup = Effect.fn("SpawnGroup.withSpawnGroup")(function* <
   );
 });
 
+/**
+ * A linked launch only reveals its retry key (the remote thread id) after it returns. Share
+ * a proposed group with concurrent launches, but leave the parent alone until then.
+ */
+export const launchLinked = Effect.fn("SpawnGroup.launchLinked")(function* <
+  A extends { readonly threadId: ThreadId },
+  E,
+  R,
+  E2,
+  R2,
+>(
+  scope: McpInvocationScope,
+  threads: Threads,
+  parentId: ThreadId,
+  environmentId: EnvironmentId,
+  forward: (group?: ThreadGroup) => Effect.Effect<A, E, R>,
+  confirm: (threadId: ThreadId, group: ThreadGroup) => Effect.Effect<unknown, E2, R2>,
+) {
+  if (!scope.threadGroups) return yield* forward();
+  return yield* Effect.acquireUseRelease(
+    enterBatch(parentId),
+    (batch) =>
+      Effect.gen(function* () {
+        if (batch.undoing !== undefined) yield* Deferred.await(batch.undoing);
+        const proposal = batch.proposal;
+        const parent = yield* threads
+          .getThreadShell(parentId)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (!parent || !canShareGroup(parent)) return yield* forward();
+        const group = parent.group ?? (proposal.group ??= newGroupFor(parent));
+        const result = yield* forward(group);
+        // An older peer ignores the launch header. One with groups off refuses the confirmation.
+        yield* groupSpawnedThread(
+          scope,
+          threads,
+          parentId,
+          (current) => confirm(result.threadId, current),
+          `${environmentId}:${result.threadId}`,
+        );
+        return result;
+      }),
+    (batch) => leaveBatch(threads, parentId, batch),
+  );
+});
+
 /** A linked peer already launched its thread. Claim its group only once across retries. */
 export const groupSpawnedThread = Effect.fn("SpawnGroup.groupSpawnedThread")(function* <E, R>(
   scope: McpInvocationScope,
@@ -133,6 +181,7 @@ const claimGroup = Effect.fnUntraced(function* (
   once: string | undefined,
 ) {
   if (batch.undoing !== undefined) yield* Deferred.await(batch.undoing);
+  const proposal = batch.proposal;
   const groupOfParent = threads.getThreadShell(parentId).pipe(
     Effect.map((parent) => parent?.group ?? undefined),
     Effect.orElseSucceed(() => undefined),
@@ -140,7 +189,7 @@ const claimGroup = Effect.fnUntraced(function* (
   const parent = yield* threads.getThreadShell(parentId).pipe(Effect.orElseSucceed(() => null));
   // A subagent made before subagents stopped inheriting groups still carries its parent's.
   if (parent === null || !canShareGroup(parent)) return;
-  const made = parent.group ? undefined : newGroupFor(parent);
+  const made = parent.group ? undefined : (proposal.group ??= newGroupFor(parent));
   let group = parent.group ?? made;
   if (group === undefined) return;
   if (made !== undefined || once !== undefined) {
@@ -161,6 +210,9 @@ const claimGroup = Effect.fnUntraced(function* (
         }),
         Effect.tap((claim) =>
           Effect.sync(() => {
+            // Reads already in flight keep the proposal they started with. A later launch
+            // after the user removes the parent must get a fresh group.
+            if (made && claim !== "seen" && batch.proposal === proposal) batch.proposal = {};
             if (claim === "claimed" && made !== undefined) batch.made.push(made);
           }),
         ),

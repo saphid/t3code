@@ -146,6 +146,7 @@ const makeTestLayer = () => {
               ...(input.group === undefined ? {} : { group: input.group }),
               branch: null,
               worktreePath: null,
+              ...(input.launchedFrom === undefined ? {} : { launchedFrom: input.launchedFrom }),
               ...(input.linkOrigin === undefined ? {} : { linkOrigin: input.linkOrigin }),
               ...(input.delegatedFrom === undefined ? {} : { delegatedFrom: input.delegatedFrom }),
               createdBy: input.createdBy,
@@ -432,6 +433,46 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
     }),
   );
 
+  it.effect(
+    "reconciles a lost linked launch reply without overriding a worker moved by the user",
+    () =>
+      Effect.gen(function* () {
+        const senderThread = {
+          environmentId: EnvironmentId.make("environment-laptop"),
+          threadId: ThreadId.make("thread:laptop-parent"),
+          title: "Laptop parent",
+        };
+        const peer = { ...laptop, client: { ...laptop.client!, senderThread }, threadGroups: true };
+        const original = { id: "original", name: "Original" };
+        const claimed = { id: "claimed", name: "Claimed" };
+        const start = (clientRequestId: string, launchGroup: ThreadGroup) =>
+          launch({ ...peer, launchGroup }, "Worker", { clientRequestId });
+        const confirm = (threadId: ThreadId) =>
+          call({ ...peer, launchGroup: claimed }, "t3_thread_group", {
+            action: "group",
+            threadId,
+            group: claimed,
+          });
+        const threads = yield* ThreadManagement.ThreadManagementService;
+        const worker = yield* start("group-lost-reply", original);
+        assert.equal(yield* start("group-lost-reply", claimed), worker);
+        assert.isTrue(
+          (yield* call(peer, "t3_thread_group", {
+            action: "group",
+            threadId: worker,
+            group: claimed,
+          })).isError,
+        );
+        assert.isFalse((yield* confirm(worker)).isError);
+        assert.deepEqual((yield* threads.getThreadShell(worker))?.group, claimed);
+
+        const moved = yield* start("manual-move", original);
+        yield* call(peer, "t3_thread_group", { action: "ungroup", threadId: moved });
+        assert.isTrue((yield* confirm(moved)).isError);
+        assert.isNull((yield* threads.getThreadShell(moved))?.group ?? null);
+      }),
+  );
+
   it.effect("changes only that link's threads below full access", () =>
     Effect.gen(function* () {
       const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -639,8 +680,36 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       assert.deepEqual(yield* Effect.forEach(raced, groupOf), [shared, shared]);
       assert.deepEqual(yield* groupOf(later), fresh);
 
-      // A linked launch runs its group step once per launched thread, so its retry changes nothing.
       const threads = yield* ThreadManagement.ThreadManagementService;
+      yield* setGroup(parent, null);
+      const proposed = yield* Deferred.make<ThreadGroup | undefined>();
+      const release = yield* Deferred.make<void>();
+      const confirmed = yield* Deferred.make<ThreadGroup>();
+      const pending = yield* SpawnGroup.launchLinked(
+        agent(true),
+        threads,
+        parent,
+        EnvironmentId.make("environment:laptop"),
+        (group) =>
+          Effect.gen(function* () {
+            yield* Deferred.succeed(proposed, group);
+            yield* Deferred.await(release);
+            return { threadId: ThreadId.make("thread:pending") };
+          }),
+        (_, group) => Deferred.succeed(confirmed, group),
+      ).pipe(Effect.forkChild);
+      const suggested = yield* Deferred.await(proposed);
+      assert.isDefined(suggested);
+      const local = yield* launch(agent(true), "Local beside a linked launch");
+      assert.deepEqual(yield* groupOf(local), suggested);
+      yield* setGroup(parent, moved);
+      yield* Deferred.succeed(release, undefined);
+      yield* Fiber.join(pending);
+      assert.isTrue(yield* Deferred.isDone(confirmed));
+      assert.deepEqual(yield* Deferred.await(confirmed), moved);
+      assert.deepEqual(yield* groupOf(parent), moved);
+
+      // A linked launch runs its group step once per launched thread, so its retry changes nothing.
       let joins = 0;
       const linked = (join: Effect.Effect<void, string>) =>
         SpawnGroup.groupSpawnedThread(
