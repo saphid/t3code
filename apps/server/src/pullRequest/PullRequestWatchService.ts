@@ -66,6 +66,7 @@ export class PullRequestWatchService extends Context.Service<
       /** Default: the PR of the thread's branch. */
       readonly target: PullRequestTarget;
       readonly watching: boolean;
+      readonly resume?: boolean | undefined;
       readonly until?: PullRequestWatchUntil | undefined;
     }) => Effect.Effect<
       ResolvedTarget & {
@@ -121,6 +122,7 @@ const make = Effect.gen(function* () {
     readonly threadId: ThreadId;
     readonly target: PullRequestTarget;
     readonly watching: boolean;
+    readonly resume?: boolean | undefined;
     readonly until?: PullRequestWatchUntil | undefined;
   }) {
     const { watching } = input;
@@ -151,9 +153,8 @@ const make = Effect.gen(function* () {
             }),
           ),
         );
-    const visibleLinks = threadPullRequestsOf(thread).filter(
-      (link) => link.source !== "stack-dismissed",
-    );
+    const links = threadPullRequestsOf(thread);
+    const visibleLinks = links.filter((link) => link.source !== "stack-dismissed");
     // A link made before a repository rename keeps the old name, while its URL names the new one.
     const before =
       visibleLinks.find((link) => threadPullRequestKeysEqual(link, target)) ??
@@ -180,6 +181,19 @@ const make = Effect.gen(function* () {
       if (parent?.captain == null) return yield* new PullRequestWatchFromSubagentError();
     }
     const wasWatching = before?.watch !== undefined;
+    // Unlink hides the PR but preserves the stop that a fresh resume must acknowledge.
+    const ended = (before ?? links.find((link) => threadPullRequestKeysEqual(link, target)))
+      ?.endedWatch;
+    const stoppedAt = ended?.stoppedAt;
+    if (
+      watching &&
+      stoppedAt &&
+      (!input.resume ||
+        !thread.latestUserAuthoredMessageAt ||
+        DateTime.toEpochMillis(thread.latestUserAuthoredMessageAt) <= Date.parse(stoppedAt))
+    ) {
+      return { ...target, watching: false, wasWatching };
+    }
     // A watch on an ended PR could only report that it ended, so report it now instead.
     const alreadyEnded = (state: "merged" | "closed") => ({
       ...target,
@@ -229,7 +243,7 @@ const make = Effect.gen(function* () {
         stop.through >= call &&
         stop.endedStartedAt === before.watch.startedAt
           ? before.watch.startedAt
-          : (before?.endedWatch?.startedAt ?? null);
+          : (ended?.startedAt ?? null);
       const result = yield* engine
         .dispatch({
           type: "thread.pull-request.watch",
@@ -239,7 +253,7 @@ const make = Effect.gen(function* () {
           repository: key.repository,
           number: key.number,
           watching,
-          ...(watching ? { link: { url: target.url, source: "agent" as const } } : {}),
+          link: { url: target.url, source: "agent" },
           ...(watching && input.until !== undefined && { until: input.until }),
           ...(watching && { expectedEndedWatch }),
           ...(watching && checksPendingAtStart !== undefined

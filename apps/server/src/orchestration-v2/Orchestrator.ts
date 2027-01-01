@@ -7595,6 +7595,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           if (
             command.type === "thread.pull-request.watch" &&
             command.watching &&
+            command.link?.source === "agent" &&
+            dismissed?.endedWatch?.stoppedAt &&
+            command.expectedEndedWatch !== dismissed.endedWatch.startedAt
+          )
+            return thread;
+          if (
+            command.type === "thread.pull-request.watch" &&
+            command.watching &&
             command.expectedEndedWatch !== undefined &&
             current !== undefined &&
             current.watch === undefined &&
@@ -7684,9 +7692,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   );
           if (watch === existing.watch && links === linked) return thread;
           const final =
-            command.type === "thread.pull-request-watch.sync" && watch === undefined
-              ? command.endedWatch
-              : undefined;
+            command.type === "thread.pull-request-watch.sync"
+              ? watch === undefined
+                ? command.endedWatch
+                : undefined
+              : !command.watching && command.link?.source !== "agent" && existing.watch
+                ? { ...existing.watch, stoppedAt: startedAt }
+                : undefined;
           return {
             ...thread,
             pullRequests: links.map((link) =>

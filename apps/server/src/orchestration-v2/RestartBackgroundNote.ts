@@ -331,7 +331,7 @@ export function pendingStoppedPullRequestWatches(input: {
 export function stoppedPullRequestWatchesNote(links: ReadonlyArray<ThreadPullRequestLink>): string {
   const omitted = links.length - MAX_NOTE_ENTRIES;
   return [
-    "Note: Stop on this thread also stopped watching these pull requests. T3 Code will not wake you on their changes unless you call watch_pull_request again:",
+    "The user stopped watching these pull requests. Leave them off unless the user explicitly asks to resume watching:",
     ...links.slice(0, MAX_NOTE_ENTRIES).map((link) => `- #${link.number} (${link.url})`),
     ...(omitted > 0 ? [`- and ${omitted} more`] : []),
   ].join("\n");

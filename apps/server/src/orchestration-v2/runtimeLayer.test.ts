@@ -7293,7 +7293,7 @@ it.layer(Layer.fresh(layerSharedApplicationDataPlaneTest))("PR link events", (it
     }),
   );
 
-  it.effect("records stoppedAt only on PR watches active when thread.stop runs", () =>
+  it.effect("respects user Stop across PR updates and unlink", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const threadId = ThreadId.make("stop-pr-watch");
@@ -7340,7 +7340,47 @@ it.layer(Layer.fresh(layerSharedApplicationDataPlaneTest))("PR link events", (it
       const pr1 = stopped?.pullRequests?.find((link) => link.number === 1);
       const pr2 = stopped?.pullRequests?.find((link) => link.number === 2);
       assert.isUndefined(pr1?.watch);
-      assert.isUndefined(pr1?.endedWatch?.stoppedAt);
+      assert.isDefined(pr1?.endedWatch?.stoppedAt);
+      const restart = {
+        type: "thread.pull-request.watch" as const,
+        threadId,
+        ...key,
+        number: 1,
+        watching: true,
+      };
+      yield* orchestrator.dispatch({
+        ...restart,
+        commandId: CommandId.make("agent-restart"),
+        link: { url: "https://github.com/pingdotgg/t3code/pull/1", source: "agent" },
+      });
+      const first = () =>
+        orchestrator
+          .getThreadShell(threadId)
+          .pipe(Effect.map((shell) => shell?.pullRequests?.find((link) => link.number === 1)));
+      assert.isUndefined((yield* first())?.watch);
+      yield* orchestrator.dispatch({
+        type: "thread.pull-request.unlink",
+        commandId: CommandId.make("unlink-stopped"),
+        threadId,
+        ...key,
+        number: 1,
+      });
+      const link = {
+        url: "https://github.com/pingdotgg/t3code/pull/1",
+        source: "agent" as const,
+      };
+      yield* orchestrator.dispatch({
+        ...restart,
+        link,
+        commandId: CommandId.make("agent-relink"),
+      });
+      assert.equal((yield* first())?.source, "stack-dismissed");
+      yield* orchestrator.dispatch({
+        ...restart,
+        link: { ...link, source: "manual" },
+        commandId: CommandId.make("user-restart"),
+      });
+      assert.isDefined((yield* first())?.watch);
       assert.isUndefined(pr2?.watch);
       assert.isDefined(pr2?.endedWatch?.stoppedAt);
 
@@ -7356,6 +7396,7 @@ it.layer(Layer.fresh(layerSharedApplicationDataPlaneTest))("PR link events", (it
       yield* orchestrator.dispatch({
         type: "thread.pull-request.watch",
         commandId: CommandId.make("stop-pr-unwatch-2"),
+        link: { source: "agent", url: "https://github.com/pingdotgg/t3code/pull/2" },
         threadId,
         ...key,
         number: 2,

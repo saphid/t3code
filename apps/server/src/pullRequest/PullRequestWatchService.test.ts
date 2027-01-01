@@ -128,6 +128,7 @@ interface HarnessOptions {
   readonly readState?: PullRequestSummary["state"];
   readonly readChecksState?: PullRequestSummary["checksState"];
   readonly snoozedUntil?: string;
+  readonly authoredAt?: DateTime.Utc;
 }
 
 const makeHarness = Effect.fn("makePullRequestWatchHarness")(function* (
@@ -165,6 +166,16 @@ const makeHarness = Effect.fn("makePullRequestWatchHarness")(function* (
 
   const observedOrchestrator = Layer.succeed(Orchestrator.OrchestratorV2, {
     ...engine,
+    getThreadShell: (id) =>
+      engine
+        .getThreadShell(id)
+        .pipe(
+          Effect.map((shell) =>
+            shell && options.authoredAt
+              ? { ...shell, latestUserAuthoredMessageAt: options.authoredAt }
+              : shell,
+          ),
+        ),
     dispatch: (command) =>
       Ref.update(commands, (recorded) => [...recorded, command]).pipe(
         Effect.andThen(engine.dispatch(command)),
@@ -209,12 +220,57 @@ const makeHarness = Effect.fn("makePullRequestWatchHarness")(function* (
   return {
     commands,
     getThread: () => engine.getThreadShell(THREAD_ID),
+    resume: (number: number) =>
+      service.setWatching({
+        threadId: THREAD_ID,
+        target: { repository: "t3tools/t3code", number },
+        watching: true,
+        resume: true,
+      }),
     setWatching: (watching: boolean, target: PullRequestTarget) =>
       service.setWatching({ threadId: THREAD_ID, target, watching }),
   };
 });
 
 describe("PullRequestWatchService", () => {
+  it.effect("only resumes a user-stopped watch on a fresh request", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const stoppedAt = "2026-08-20T00:00:00.000Z";
+        const endedWatch = {
+          startedAt: stoppedAt,
+          stoppedAt,
+          remarksThrough: stoppedAt,
+          headSha: null,
+          failedChecks: [],
+          passed: false,
+          passedChecks: [],
+          conflicting: false,
+          remarkIds: [],
+          wakes: 0,
+        };
+        const thread = makeThread([
+          makeLink(3, { endedWatch }),
+          makeLink(4, { endedWatch, source: "stack-dismissed" }),
+        ]);
+        const stale = yield* makeHarness({ thread });
+        expect((yield* stale.resume(3)).watching).toBe(false);
+        const fresh = yield* makeHarness({
+          thread,
+          authoredAt: DateTime.makeUnsafe("2026-08-21T00:00:00.000Z"),
+        });
+        expect(
+          (yield* fresh.setWatching(true, { repository: "t3tools/t3code", number: 3 })).watching,
+        ).toBe(false);
+        expect((yield* fresh.resume(3)).watching).toBe(true);
+        expect(
+          (yield* fresh.setWatching(true, { repository: "t3tools/t3code", number: 4 })).watching,
+        ).toBe(false);
+        expect((yield* fresh.resume(4)).watching).toBe(true);
+      }),
+    ),
+  );
+
   it.effect("links an unlinked watch even while the host has a transient read failure", () =>
     Effect.scoped(
       Effect.gen(function* () {
