@@ -47,6 +47,7 @@ export interface GitHubRestInput {
   readonly timeout?: Duration.Input;
   /** Overrides `SourceControlRateLimit.Interactive` for this one request. */
   readonly allowReserve?: boolean;
+  readonly respectPause?: boolean;
 }
 
 export class GitHubRest extends Context.Service<
@@ -128,6 +129,7 @@ export const make = Effect.gen(function* () {
     readonly maxResponseBytes: number;
     readonly timeout?: Duration.Input | undefined;
     readonly allowReserve: boolean;
+    readonly respectPause: boolean | undefined;
     readonly acceptNotModified: boolean;
     readonly discardSuccessBody: boolean;
   }) {
@@ -145,6 +147,7 @@ export const make = Effect.gen(function* () {
         // All current paths spend `core`; search would need a different resource.
         resource: "core",
         allowReserve: input.allowReserve,
+        respectPause: input.respectPause,
         timeout: input.timeout,
       },
       (headers) =>
@@ -214,6 +217,7 @@ export const make = Effect.gen(function* () {
           maxResponseBytes: input.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES,
           timeout: input.timeout,
           allowReserve: input.allowReserve ?? interactive,
+          respectPause: input.respectPause,
           acceptNotModified: input.ifNoneMatch !== undefined,
           discardSuccessBody: input.discardSuccessBody === true,
         }),

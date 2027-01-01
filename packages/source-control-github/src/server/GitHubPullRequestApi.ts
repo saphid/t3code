@@ -1331,6 +1331,7 @@ interface RestReadInput<A> {
   readonly operation: string;
   readonly path: string;
   readonly allowReserve?: boolean;
+  readonly respectPause?: boolean;
   readonly decode: (raw: string) => Result.Result<A, unknown>;
 }
 
@@ -1643,6 +1644,7 @@ export const make = Effect.gen(function* () {
         operation: input.operation,
         path: input.path,
         ...(input.allowReserve && { allowReserve: true }),
+        ...(input.respectPause && { respectPause: true }),
       })
       .pipe(
         Effect.flatMap((response) =>
@@ -3055,6 +3057,7 @@ export const make = Effect.gen(function* () {
         return restRead({
           ...input,
           operation: "getPullRequestRestDetail",
+          respectPause: true,
           path: `repos/${owner}/${name}/pulls/${input.number}`,
           decode: (raw) => decodeReadOnlyPullRequestDetail(raw, owner),
         });

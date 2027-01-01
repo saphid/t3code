@@ -196,11 +196,11 @@ export function pullRequestChecksSummary(
 }
 
 export function pullRequestReviewSummary(
-  pr: Pick<PullRequestDetail, "reviewers">,
+  pr: Pick<PullRequestDetail, "reviewers" | "reviewsUnavailable">,
   activity: Pick<PullRequestActivity, "comments" | "commits" | "currentApprovers"> | null,
   resolve: MessageResolver,
 ) {
-  const reviews = pullRequestReviewerEntries(activity);
+  const reviews = pullRequestReviewerEntries(pr.reviewsUnavailable ? null : activity);
   const requested = reviews.filter((review) => review.reviewState === "CHANGES_REQUESTED");
   const approved = reviews.filter(
     (review) => review.reviewState === "APPROVED" && !review.outdated,

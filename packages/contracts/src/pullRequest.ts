@@ -742,10 +742,10 @@ export const PullRequestDetail = Schema.Struct({
   reviewers: Schema.Array(PullRequestActor),
   labels: Schema.Array(PullRequestLabel),
   checks: Schema.Array(PullRequestCheck),
-  /** Current checks could not be read. Any listed rows are from an earlier observation. */
+  /** A checks poll cannot verify reviews cached for a previous revision. */
+  reviewsUnavailable: Schema.optional(Schema.Boolean),
+  /** The check list is empty because it could not be read. */
   checksUnavailable: Schema.optional(Schema.Boolean),
-  /** When the retained checks were read, independently of the detail metadata. */
-  checksObservedAt: Schema.optional(Schema.Finite),
   mergeCapabilities: PullRequestMergeCapabilities,
   viewer: Schema.optional(TrimmedNonEmptyString),
   baseComparison: Schema.optional(PullRequestBaseComparison),

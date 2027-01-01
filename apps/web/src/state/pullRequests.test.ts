@@ -324,6 +324,35 @@ describe("pull request list answers across a reload", () => {
     }),
   );
 
+  effectIt.effect("clears green and approval on unavailable detail until a matching poll", () =>
+    Effect.gen(function* () {
+      const handlers = observations.handlers!;
+      const row = { ...listEntry(146), headSha: "abc", observedAt: 10 };
+      const target = { environmentId: local, input: row };
+      const checks = [{ name: "ci", status: "success" as const, description: null, url: null }];
+      const detail = { ...openMergeRequest, ...row };
+      yield* handlers.detail!(target, { ...detail, reviewDecision: "approved", checks }, registry);
+      yield* handlers.detail!(
+        target,
+        { ...detail, observedAt: 20, checksUnavailable: true, checks: [] },
+        registry,
+      );
+      const shown = () => useSharedPullRequestSummary(local, row);
+      expect(shown()).toMatchObject({ checksState: null, reviewDecision: null });
+      const poll = {
+        state: "open" as const,
+        checks,
+        baseBranch: row.baseBranch,
+        headSha: "abc",
+        observedAt: 30,
+      };
+      yield* handlers.checks!(target, { ...poll, headSha: "other" }, registry);
+      expect(shown()?.checksState).toBeNull();
+      yield* handlers.checks!(target, poll, registry);
+      expect(shown()?.checksState).toBe("passing");
+    }),
+  );
+
   effectIt.effect("keeps a missing required check pending when a list only has the rollup", () =>
     Effect.gen(function* () {
       const handlers = observations.handlers!;

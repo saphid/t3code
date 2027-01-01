@@ -433,8 +433,10 @@ interface PullRequestReviewOutcomeEntry {
 }
 
 export function latestPullRequestReviewOutcomes(
-  activity: Pick<PullRequestActivity, "comments" | "commits" | "currentApprovers">,
+  activity: Pick<PullRequestActivity, "comments" | "commits" | "currentApprovers"> &
+    Pick<PullRequestDetail, "reviewsUnavailable">,
 ): ReadonlyArray<PullRequestReviewOutcomeEntry> {
+  if (activity.reviewsUnavailable) return [];
   return pullRequestReviewerEntries(activity).flatMap((review) => {
     const outcome = pullRequestReviewOutcome(review.reviewState);
     return outcome === null

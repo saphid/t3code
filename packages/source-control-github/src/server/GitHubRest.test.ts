@@ -24,6 +24,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as GraphQLClient from "effect/graphql/GraphQLClient";
 
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
+import * as GitHubPullRequestProvider from "./GitHubPullRequestProvider.ts";
 import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
@@ -197,6 +198,90 @@ describe("GitHubRest", () => {
         );
       }).pipe(
         Effect.provide(Layer.mergeAll(layer, TestSourceControlHost.layer(), NodeServices.layer)),
+      );
+    },
+  );
+
+  it.effect(
+    "opens metadata only on interactive GraphQL exhaustion and respects REST cooldown",
+    () => {
+      let limited = true;
+      const { layer, requests } = harness(() =>
+        limited
+          ? json(
+              { message: "secondary rate limit" },
+              { status: 403, headers: { "retry-after": "60" } },
+            )
+          : json({
+              number: 7,
+              title: "Fresh",
+              body: "Current description",
+              user: null,
+              state: "open",
+              html_url: "https://github.com/acme/web/pull/7",
+              additions: 1,
+              deletions: 0,
+              changed_files: 1,
+              base: { ref: "release" },
+              head: { ref: "feature", sha: "abc", repo: null },
+              created_at: "2026-07-01T00:00:00Z",
+              updated_at: "2026-07-02T00:00:00Z",
+              merged_at: null,
+              closed_at: null,
+              labels: [],
+              requested_reviewers: [],
+            }),
+      );
+      return Effect.gen(function* () {
+        yield* TestClock.setTime(NOW);
+        const provider = yield* GitHubPullRequestProvider.make;
+        const ref = { cwd: "/w", host: "github.com", repository: "acme/web", number: 7 };
+        const quota = yield* GitHubQuota.GitHubQuota;
+        yield* quota
+          .observe(ref.host, {
+            "x-ratelimit-resource": "graphql",
+            "x-ratelimit-limit": "5000",
+            "x-ratelimit-remaining": "0",
+            "x-ratelimit-reset": String(NOW / 1000 + 600),
+          })
+          .pipe(Effect.provideService(SourceControlRateLimit.CredentialScope, "github.com:first"));
+        const read = provider.getChangeRequest(ref);
+        yield* Effect.flip(read);
+        expect(requests).toHaveLength(0);
+        const open = read.pipe(Effect.provideService(SourceControlRateLimit.Interactive, true));
+        yield* Effect.flip(open);
+        limited = false;
+        yield* Effect.flip(open);
+        expect(requests.map((r) => r.url)).toEqual([
+          "https://api.github.com/repos/acme/web/pulls/7",
+        ]);
+        expect(requests[0]?.headers.authorization).toBe("Bearer first");
+        yield* TestClock.adjust("60 seconds");
+        expect(yield* open).toMatchObject({
+          title: "Fresh",
+          body: "Current description",
+          headSha: "abc",
+          baseBranch: "release",
+          checksUnavailable: true,
+          checks: [],
+          mergeability: "unknown",
+          viewerPermissions: {
+            actions: [],
+            comment: false,
+            verdicts: [],
+            editChangeRequest: false,
+          },
+        });
+        expect(requests).toHaveLength(2);
+      }).pipe(
+        Effect.provide(
+          GitHubPullRequestApi.layer.pipe(
+            Layer.provideMerge(GitHubAppAccess.layer),
+            Layer.provideMerge(
+              Layer.mergeAll(layer, TestSourceControlHost.layer(), NodeServices.layer),
+            ),
+          ),
+        ),
       );
     },
   );

@@ -321,6 +321,13 @@ describe("pullRequestReviewSummary", () => {
     });
     const reviewers = [{ login: "reviewer", name: null, avatarUrl: null }];
     expect(
+      pullRequestReviewSummary(
+        { reviewers, reviewsUnavailable: true },
+        activity({ comments: [approval] }),
+        mSource,
+      ).reviews,
+    ).toEqual([]);
+    expect(
       pullRequestReviewSummary({ reviewers }, activity({ comments: [approval] }), mSource).title,
     ).toBe("Approved by reviewer");
     expect(

@@ -160,6 +160,13 @@ describe("review verdicts", () => {
 
     expect(
       latestPullRequestReviewOutcomes({
+        reviewsUnavailable: true,
+        commits: [],
+        comments: [review("cached", "bilal", "APPROVED", "2026-07-03T00:00:00Z")],
+      }),
+    ).toEqual([]);
+    expect(
+      latestPullRequestReviewOutcomes({
         commits: [],
         comments: [
           {

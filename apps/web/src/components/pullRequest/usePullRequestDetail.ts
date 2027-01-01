@@ -217,7 +217,9 @@ export function usePullRequestDetail(
                 labels: false,
               },
           author: activity?.author ?? coreDetail.author,
-          reviewers: activity?.reviewers ?? coreDetail.reviewers,
+          reviewers: coreDetail.reviewsUnavailable
+            ? coreDetail.reviewers
+            : (activity?.reviewers ?? coreDetail.reviewers),
           currentApprovers: activity?.currentApprovers,
           comments: activity?.comments ?? [],
           commentCount: Math.max(

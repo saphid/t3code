@@ -33,11 +33,9 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 function ChecksBody({
   checks,
-  unavailable,
   threadRef,
 }: {
   checks: ReadonlyArray<PullRequestCheck>;
-  unavailable?: boolean | undefined;
   threadRef: ScopedThreadRef | null;
 }) {
   const gt = useGT();
@@ -51,17 +49,12 @@ function ChecksBody({
   if (checks.length === 0) {
     return (
       <p className="text-muted-foreground text-xs">
-        {unavailable ? resolve(msg("Unavailable")) : <T>No checks reported</T>}
+        <T>No checks reported</T>
       </p>
     );
   }
   return (
     <>
-      {unavailable ? (
-        <p className="mb-2 text-muted-foreground text-xs">
-          <T>Check details are out of date.</T>
-        </p>
-      ) : null}
       <ScrollArea className="-me-3 w-auto max-h-64">
         <ul
           className={cn(
@@ -264,10 +257,8 @@ export function PullRequestChecksPopover({
           </p>
         ) : lazyError !== null ? (
           <p className="text-muted-foreground text-xs">{lazyError}</p>
-        ) : rows !== undefined ? (
-          !unavailable || rows.length > 0 ? (
-            <ChecksBody checks={rows} unavailable={unavailable} threadRef={threadRef} />
-          ) : null
+        ) : unavailable ? null : rows !== undefined ? (
+          <ChecksBody checks={rows} threadRef={threadRef} />
         ) : detail.isPending ? (
           <p className="text-muted-foreground text-xs">{gt`Loading checks…`}</p>
         ) : null}

@@ -2466,6 +2466,104 @@ it.effect("preserves check observation time on cache hits and advances it on ref
   }),
 );
 
+it.effect("a locally paused fallback does not increase the next host cooldown", () =>
+  Effect.gen(function* () {
+    const key = { provider: SourceControlProviderKind.make("github"), host: "github.com" };
+    const rateLimits = yield* SourceControlRateLimit.make;
+    const provider = fakePullRequestProvider(key.provider, {
+      getChangeRequest: () =>
+        rateLimits.check(key).pipe(
+          Effect.as(hostedChangeRequest("body")),
+          Effect.mapError(
+            (cause) =>
+              new PullRequestProviderError({
+                provider: key.provider,
+                operation: "getChangeRequest",
+                reason: "rate-limited",
+                detail: cause.detail,
+                retryAt: cause.retryAt,
+                cause,
+              }),
+          ),
+        ),
+    });
+    const service = yield* makeService({
+      projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
+      providers: [provider],
+      rateLimits,
+    });
+    const refused = Effect.gen(function* () {
+      const lease = yield* rateLimits.check(key);
+      return yield* rateLimits.recordRateLimit({ ...key, lease });
+    });
+    const first = yield* refused;
+    const ref = { projectId: "p1" as ProjectId, repository: "acme/web", number: 1 };
+    yield* service
+      .detail(ref)
+      .pipe(Effect.provideService(SourceControlRateLimit.Interactive, true), Effect.flip);
+    assert.isDefined(first);
+    yield* TestClock.setTime(first);
+    // Only two host refusals: the second cooldown should be twice the first.
+    expect(yield* refused).toBe(first + 2 * first);
+  }),
+);
+
+it.effect("keeps metadata-only detail read-only and clears previously green summaries", () =>
+  Effect.gen(function* () {
+    const ref = { projectId: "p1" as ProjectId, repository: "acme/web", number: 1 };
+    const original = {
+      ...hostedChangeRequest("old"),
+      headSha: "abc",
+      checks: [{ name: "build", status: "success" as const, description: null, url: null }],
+    };
+    let fallback = false;
+    const provider = fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+      getChangeRequestSummary: () =>
+        Effect.succeed({ ...original, checksState: "passing", reviewDecision: "approved" }),
+      getChangeRequest: () =>
+        Effect.sync(() =>
+          fallback
+            ? { ...original, body: "new", checks: [], checksUnavailable: true as const }
+            : original,
+        ),
+    });
+    const service = yield* makeService({
+      projects: [project({ id: "p1", title: "web", workspaceRoot: "/a", repository: "acme/web" })],
+      providers: [
+        {
+          ...provider,
+          capabilities: {
+            ...provider.capabilities,
+            reactions: true,
+            viewedFiles: "host",
+            edit: { changeRequest: true, comment: true },
+          },
+        },
+      ],
+    });
+    const read = service.detail({ ...ref, allowStale: false });
+    yield* service.summary(ref);
+    yield* read;
+    yield* TestClock.adjust("61 seconds");
+    fallback = true;
+    const detail = yield* read;
+    expect(detail.body).toBe("new");
+    expect(detail.checks).toEqual([]);
+    expect(detail.reviewsUnavailable).toBe(true);
+    expect(detail.capabilities.reactions).toBeFalsy();
+    expect(detail.capabilities.edit?.comment).toBeFalsy();
+    expect(detail.capabilities.viewedFiles).toBeUndefined();
+    expect(yield* service.summary(ref)).toMatchObject({
+      headSha: "abc",
+      checksState: null,
+      reviewDecision: null,
+    });
+    fallback = false;
+    yield* TestClock.adjust("16 seconds");
+    expect((yield* read).capabilities.reactions).toBe(true);
+  }),
+);
+
 it.effect("takes the checks of a detail read that runs, unless it fails or is too old", () =>
   Effect.gen(function* () {
     let checksReads = 0;

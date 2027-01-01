@@ -8,6 +8,7 @@ import * as Semaphore from "effect/Semaphore";
 import { PositiveInt } from "@t3tools/contracts/baseSchemas";
 import type { PullRequestChecks } from "@t3tools/contracts/pullRequest";
 
+import * as GitHubQuota from "./GitHubQuota.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import type { GitHubPullRequestDetail } from "./gitHubPullRequestJson.ts";
@@ -58,6 +59,7 @@ const UNSUPPORTED_STATUSES = new Set([404, 405, 501]);
 
 export const makeChecksRevalidator = Effect.gen(function* () {
   const api = yield* GitHubRest.GitHubRest;
+  const quota = yield* GitHubQuota.GitHubQuota;
   const entries = yield* Cache.makeWith(
     (_key: string) =>
       Effect.sync(() => ({
@@ -89,6 +91,9 @@ export const makeChecksRevalidator = Effect.gen(function* () {
       return yield* entry.gate.withPermit(
         Effect.gen(function* () {
           if (!entry.supported) return yield* read;
+          // A cold validator always needs GraphQL. Avoid probing REST during hard exhaustion.
+          if (entry.value === null)
+            yield* quota.admit(input.host, "graphql", { allowReserve: true });
           const fail = (status: number) =>
             new GitHubRequestPolicy.GitHubApiResponseError({
               host: input.host,

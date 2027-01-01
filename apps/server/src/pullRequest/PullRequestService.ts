@@ -638,6 +638,8 @@ function toPullRequestErrorWith(
   };
 }
 
+const isRateLimitPause = Schema.is(SourceControlRateLimit.SourceControlRateLimitPausedError);
+
 function withRateLimitBackoff(
   api: PullRequestProviderApi,
   host: string,
@@ -670,7 +672,10 @@ function withRateLimitBackoff(
               Effect.provideService(SourceControlRateLimit.Interactive, allowPaused),
               Effect.tap(() => limits.recordSuccess({ ...key, lease })),
               Effect.tapError((error) =>
-                error.reason === "rate-limited" && error.rateLimitResource === undefined
+                // A local pause sent nothing and must not double the next cooldown.
+                error.reason === "rate-limited" &&
+                error.rateLimitResource === undefined &&
+                !isRateLimitPause(error.cause)
                   ? limits.recordRateLimit({
                       ...key,
                       lease,
@@ -2524,7 +2529,17 @@ const make = Effect.gen(function* () {
         ).pipe(
           Effect.map(([{ value: changeRequest, observedAt }, viewer]): PullRequestDetail => ({
             provider: project.api.kind,
-            capabilities: project.api.capabilities,
+            // Cached activity may still grant edits and reactions independently of viewer permissions.
+            capabilities: changeRequest.checksUnavailable
+              ? {
+                  ...project.api.capabilities,
+                  edit: undefined,
+                  reactions: false,
+                  viewedFiles: undefined,
+                  stackActions: false,
+                  stackAutoMerge: false,
+                }
+              : project.api.capabilities,
             projectId: project.project.id,
             projectTitle: project.project.title,
             workspaceRoot: project.project.workspaceRoot,
@@ -2561,7 +2576,9 @@ const make = Effect.gen(function* () {
             reviewers: changeRequest.reviewers,
             labels: changeRequest.labels,
             checks: changeRequest.checks.map(({ nativeId: _, ...check }) => check),
-            ...(changeRequest.checksUnavailable ? { checksUnavailable: true } : {}),
+            ...(changeRequest.checksUnavailable
+              ? { checksUnavailable: true, reviewsUnavailable: true }
+              : {}),
             mergeCapabilities: changeRequest.mergeCapabilities,
             viewerPermissions: changeRequest.viewerPermissions,
             ...(viewer === null || viewer.trim().length === 0 ? {} : { viewer }),
@@ -4247,8 +4264,9 @@ const make = Effect.gen(function* () {
     detail: PullRequestDetail,
     previous: PullRequestSummary | undefined,
   ): PullRequestSummary => ({
-    // Detail does not carry review/check summaries. Keep the last summary observation.
-    ...previous,
+    // A metadata-only read cannot renew a previous revision's approval or CI status.
+    ...(detail.checksUnavailable ? { checksState: null, reviewDecision: null } : previous),
+    ...(detail.headSha === undefined ? {} : { headSha: detail.headSha }),
     provider: detail.provider,
     projectId: detail.projectId,
     repository: detail.repository,
@@ -4344,18 +4362,6 @@ const make = Effect.gen(function* () {
     const key = refCacheKey(input);
     // Skip reads older than strict summaries; caching them would preserve regressions without asking the host again.
     const read = Cache.get(detailCache, key).pipe(
-      Effect.map((value) => {
-        if (!value.checksUnavailable || value.headSha === undefined) return value;
-        const previous = lastGoodDetail.peek(key);
-        // Keep previously read rows and their original observation time for the same revision.
-        if (previous?.headSha !== value.headSha || previous.baseBranch !== value.baseBranch) {
-          return value;
-        }
-        const checksObservedAt = previous.checksUnavailable
-          ? previous.checksObservedAt
-          : previous.observedAt;
-        return { ...value, checks: previous.checks, checksObservedAt };
-      }),
       Effect.tap((value) => {
         if (value.state === "merged") noteMerged(input);
         const summary = summaryFromDetail(value, lastGoodSummary.peek(key));

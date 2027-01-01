@@ -277,6 +277,8 @@ export interface GitHubRequest {
   /** The quota the request spends: `core` for REST, `graphql` for GraphQL. */
   readonly resource: string;
   readonly allowReserve: boolean;
+  /** A fallback can use the primary reserve but must respect a host cooldown. */
+  readonly respectPause?: boolean | undefined;
   /** Covers sending and reading the answer. Defaults to 30 seconds. */
   readonly timeout?: Duration.Input | undefined;
 }
@@ -593,7 +595,7 @@ export const make = Effect.gen(function* () {
               .admit(host, input.resource, { allowReserve: input.allowReserve })
               .pipe(
                 Effect.andThen(
-                  limits.check(key, input.allowReserve ? { allowPaused: true } : undefined),
+                  limits.check(key, { allowPaused: input.allowReserve && !input.respectPause }),
                 ),
                 Effect.tapError((paused) =>
                   Effect.annotateCurrentSpan({

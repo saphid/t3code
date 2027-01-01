@@ -316,6 +316,7 @@ function observeChecksRevision(
   if (previous === undefined && incoming.checksUnavailable !== true) return undefined;
   const { headSha, baseBranch, observedAt: readAt } = incoming.summary;
   if (
+    !incoming.checksUnavailable &&
     previous?.baseBranch === baseBranch &&
     (headSha === previous.headSha ||
       (headSha === undefined && incoming.checksUnavailable === undefined))
@@ -671,7 +672,9 @@ export const pullRequestEnvironment = createPullRequestEnvironmentAtoms(connecti
         checkoutObservationKey(registry, environmentId, input),
         {
           ...detail,
-          checksState: detail.checksUnavailable ? undefined : pullRequestChecksState(detail.checks),
+          ...(detail.checksUnavailable
+            ? { checksState: null, reviewDecision: null }
+            : { checksState: pullRequestChecksState(detail.checks) }),
         },
         at,
         detail.checksUnavailable ? undefined : detail.checks,
@@ -922,7 +925,7 @@ const sharedPullRequestSummaries = Atom.family((key: string) => {
       : null;
     const remembered = newestPullRequestSummary(
       saved,
-      cached?.checksUnavailable ? { ...cached, checksState: null } : cached,
+      cached?.checksUnavailable ? { ...cached, checksState: null, reviewDecision: null } : cached,
     );
     const summary = newestPullRequestSummary(remembered, observed);
     const withDraft =

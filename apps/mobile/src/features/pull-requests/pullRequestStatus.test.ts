@@ -49,6 +49,12 @@ describe("mobile overview review status", () => {
         activity([approved, review("DISMISSED", "2026-10-10T10:00:00Z")]),
       ).reviews,
     ).toEqual([]);
+    expect(
+      pullRequestReviewSummary(
+        { reviewers: [author], reviewsUnavailable: true },
+        activity([approved]),
+      ).reviews,
+    ).toEqual([]);
     const partial = pullRequestReviewSummary(
       { reviewers: [author] },
       { ...activity([{ ...approved, approvalConfirmed: false }]), currentApprovers: [author] },

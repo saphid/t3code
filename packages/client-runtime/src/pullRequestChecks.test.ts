@@ -7,6 +7,34 @@ const detail = (overrides: Partial<PullRequestDetail> = {}): PullRequestDetail =
   ({ title: "Cache the title", state: "open", checks: [], ...overrides }) as PullRequestDetail;
 
 describe("resolvePullRequestDetailChecks", () => {
+  it("only restores unavailable checks from a current poll of the same head and base", () => {
+    const pr = detail({
+      headSha: "abc",
+      baseBranch: "main",
+      observedAt: 20,
+      checksUnavailable: true,
+    });
+    const poll = {
+      state: "open" as const,
+      headSha: "abc",
+      baseBranch: "main",
+      observedAt: 21,
+      checks: [{ name: "ci", status: "failure" as const, description: null, url: null }],
+    };
+    for (const change of [
+      { observedAt: 10 },
+      { baseBranch: "next" },
+      { headSha: "old" },
+      { headSha: undefined },
+    ]) {
+      expect(resolvePullRequestDetailChecks(pr, { ...poll, ...change }, true)).toBe(pr);
+    }
+    expect(resolvePullRequestDetailChecks(pr, poll, true)).toMatchObject({
+      checks: poll.checks,
+      checksUnavailable: false,
+    });
+  });
+
   it("uses fresh checks for detail counts without replacing other PR fields", () => {
     const pending = (name: string): PullRequestCheck => ({
       name,
