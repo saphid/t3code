@@ -334,13 +334,22 @@ const MAX_USER_AGENT_LENGTH = 256;
 export const makeRpcInstrumentationLayer = (client: {
   readonly userAgent: string | undefined;
   readonly surface: string | undefined;
+  readonly os?: string | undefined;
+  readonly appVersion?: string | undefined;
+  readonly connectionMethod?: string | undefined;
 }) => {
+  const mobile = client.surface === "mobile";
   const connectionAttributes = {
     ...DEFAULT_RPC_SPAN_ATTRIBUTES,
     ...(client.userAgent
       ? { "user_agent.original": client.userAgent.slice(0, MAX_USER_AGENT_LENGTH) }
       : {}),
     ...(client.surface === undefined ? {} : { "t3.client.surface": client.surface }),
+    ...(mobile && client.os ? { "t3.client.os": client.os } : {}),
+    ...(mobile && client.appVersion ? { "t3.client.app_version": client.appVersion } : {}),
+    ...(mobile && client.connectionMethod
+      ? { "t3.client.connection_method": client.connectionMethod }
+      : {}),
   };
   return Layer.succeed(RpcInstrumentation)((effect, { rpc, payload }) => {
     const method = rpc._tag;

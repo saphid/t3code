@@ -5283,6 +5283,9 @@ export const makeWsRoute = <E, R>(
         RpcInstrumentation.makeRpcInstrumentationLayer({
           userAgent: request.headers["user-agent"],
           surface: clientAnalyticsProps.surface,
+          os: clientAnalyticsProps.os,
+          appVersion: clientAnalyticsProps.appVersion,
+          connectionMethod: clientAnalyticsProps.connectionMethod,
         }),
       );
       const connection: WsConnectionContext = {
